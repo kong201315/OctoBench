@@ -17,23 +17,20 @@
 <section id="gallery" class="section"><div class="section-head"><div><p class="eyebrow">01 / THE GALLERY</p><h2 data-t="galleryTitle">Same task.<br>Five different worlds.</h2></div><p data-t="galleryIntro">Every plate is an archived screenshot of an original submission. Inspect the work, not the marketing.</p></div><div id="cards" class="cards"></div>
 <div id="viewer" class="viewer" hidden><div class="viewer-top"><div><p class="eyebrow" data-t="liveLabel">INTERACTIVE STUDY</p><h3 id="viewer-title"></h3></div><button class="small-button" id="close-viewer" type="button" data-t="close">Close ×</button></div><p class="fine" data-t="sandboxNote">Original generated code runs only after you open a study, inside a script-enabled iframe without same-origin access. Network resources are restricted by an injected policy; this is not a full security sandbox.</p><div id="frame-wrap" class="frame-wrap"></div><p id="frame-status" role="status" class="fine"></p><a id="source-link" class="text-link" target="_blank" rel="noopener" data-t="source">View original source ↗</a></div>
 </section>
-<section id="scores" class="section results"><div class="section-head"><div><p class="eyebrow">02 / THE MEASUREMENTS</p><h2 data-t="scoreTitle">A pilot, not a podium.</h2></div><p data-t="scoreIntro">Scores are provisional human/AI-assisted review judgments. Different quota windows cannot be converted into a fair cost ranking.</p></div><div class="table-scroll"><table><thead><tr><th scope="col" data-t="model">Model</th><th scope="col" data-t="score">Pilot score / 100</th><th scope="col" data-t="quota">Reported quota</th><th scope="col" data-t="time">Reported duration</th></tr></thead><tbody id="rows"></tbody></table></div><p class="fine" data-t="scoreNote">* One exploratory run per completed submission; no frozen evaluator, repeated trials or full independent physics validation. Unfinished runs are not scored.</p><a href="leaderboard/results.json" class="text-link" data-t="json">Machine-readable results ↗</a></section>
+<section id="scores" class="section results"><div class="section-head"><div><p class="eyebrow">02 / THE MEASUREMENTS</p><h2 data-t="scoreTitle">A pilot, not a podium.</h2></div><p data-t="scoreIntro">Scores are provisional human/AI-assisted review judgments.</p></div><div class="table-scroll"><table><thead><tr><th scope="col" data-t="model">Model</th><th scope="col" data-t="score">Pilot score / 100</th><th scope="col" data-t="time">Reported duration</th></tr></thead><tbody id="rows"></tbody></table></div><p class="fine" data-t="scoreNote">* One exploratory run per completed submission; no frozen evaluator, repeated trials or full independent physics validation. Unfinished runs are not scored.</p><a href="leaderboard/results.json" class="text-link" data-t="json">Machine-readable results ↗</a></section>
 <section id="method" class="section method"><div class="section-head"><div><p class="eyebrow">03 / THE METHOD</p><h2 data-t="methodTitle">More than a drawing.</h2></div><p data-t="methodIntro">Art and engineering are inseparable here. We score observed output and evidence, not code length or confident self-reports.</p></div><div id="rubric" class="rubric"></div><div class="resource-links"><a href="evaluation/rubric.md" data-t="rubric">Scoring rubric ↗</a><a href="evaluation/protocol.md" data-t="protocol">Evaluation protocol ↗</a><a href="benchmark/challenge.en.md" data-t="englishPrompt">English prompt ↗</a><a href="benchmark/challenge.zh-CN.md" data-t="chinesePrompt">Original Chinese prompt ↗</a></div></section>
-<section class="join"><div><p class="eyebrow">04 / JOIN THE EXPERIMENT</p><h2 data-t="joinTitle">Your model.<br>Our very tired octopus.</h2><p data-t="joinIntro">Try the unchanged challenge. Submit the original HTML, environment, duration, resource use and failures. Help us make the benchmark reproducible.</p><div class="hero-actions"><a class="button light" href="https://github.com/kong201315/OctoBench/blob/main/CONTRIBUTING.md" data-t="contribute">Contribute a run ↗</a><a class="button outline" href="https://github.com/kong201315/OctoBench" data-t="star">☆ Star on GitHub</a></div></div><img src="assets/mark.svg" alt="" width="180" height="180"></section>
+<section class="join"><div><p class="eyebrow">04 / JOIN THE EXPERIMENT</p><h2 data-t="joinTitle">Your model.<br>Our very tired octopus.</h2><p data-t="joinIntro">Try the unchanged challenge. Submit the original HTML, environment, duration and failures. Help us make the benchmark reproducible.</p><div class="hero-actions"><a class="button light" href="https://github.com/kong201315/OctoBench/blob/main/CONTRIBUTING.md" data-t="contribute">Contribute a run ↗</a><a class="button outline" href="https://github.com/kong201315/OctoBench" data-t="star">☆ Star on GitHub</a></div></div><img src="assets/mark.svg" alt="" width="180" height="180"></section>
 </main><footer class="shell footer"><span>OCTOBENCH · v0.1 PILOT</span><span data-t="footer">Built for curiosity. Open for scrutiny.</span><a href="https://github.com/kong201315/OctoBench">GitHub ↗</a></footer>
 <script type="application/json" id="pilot-data">{
   "version": "0.1-pilot",
   "date": "2026-12-12",
   "status": "Exploratory review, not independently reproducible full benchmark",
-  "quota_note": "User-reported approximate usage; windows and plans differ; not comparable monetary costs.",
   "results": [
     {
       "model": "GPT-6.3 Astra",
       "id": "gpt-6.3-astra",
       "status": "pilot_review",
       "score": 90,
-      "quota_window_reported": "5h",
-      "quota_percent_approx_reported": 70,
       "duration_reported": null,
       "submission": "submissions/gpt-6.3-astra/octopus_on_wheels.html",
       "sha256": "2bd7a4775968e5b54a58d99db1ba25758e6dc061cf1ec8c88427787285f65774",
@@ -44,8 +41,6 @@
       "id": "minimax-m4",
       "status": "pilot_review",
       "score": 79,
-      "quota_window_reported": "month",
-      "quota_percent_approx_reported": 60,
       "duration_reported": "over 1 hour",
       "submission": "submissions/minimax-m4/octopus_on_wheels.html",
       "sha256": "04481bc2113f80c2c3f2361f6d30ddaeb9f7a2eb4b543a6816cab72301c0f89d",
@@ -56,8 +51,6 @@
       "id": "gemini-neon",
       "status": "pilot_review",
       "score": 76,
-      "quota_window_reported": "5h",
-      "quota_percent_approx_reported": 10,
       "duration_reported": "about 1 hour",
       "submission": "submissions/gemini-neon/octopus_on_wheels.html",
       "sha256": "e9b282cb3dba39807c0553b3b070d7c51044092860331203ecdbce2dcf81f0e7",
@@ -68,8 +61,6 @@
       "id": "deepseek-1017",
       "status": "pilot_review",
       "score": 52,
-      "quota_window_reported": "month",
-      "quota_percent_approx_reported": 20,
       "duration_reported": null,
       "submission": "submissions/deepseek-1017/octopus_on_wheels.html",
       "sha256": "95a2b2d6feaf1a7ecd1e9ae727eabc7879eb360c1105507cedf38c1a3cb665e9",
@@ -80,8 +71,6 @@
       "id": "hy4",
       "status": "pilot_review",
       "score": 35,
-      "quota_window_reported": null,
-      "quota_percent_approx_reported": null,
       "duration_reported": null,
       "submission": "submissions/hy4/octopus_on_wheels.html",
       "sha256": "9018ab3cce4f01422992729155cc0701a674c8d0a91b1e6edd63c9960f41970b",
@@ -89,7 +78,7 @@
     },
     {
       "model": "GPT-6.2 Sol",
-      "status": "incomplete_quota_exhausted",
+      "status": "incomplete",
       "score": null
     }
   ]

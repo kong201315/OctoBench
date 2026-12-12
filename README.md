@@ -29,7 +29,7 @@ OctoBench probes the intersection of spatial reasoning, mathematics, software en
 它不只考察 SVG 绘画，更考察数学、物理、机械传动、软体运动学、审美、长程执行与纠错能力之间的耦合。所有作品均使用同一原始题目。
 
 > [!IMPORTANT]
-> These are exploratory pilot records, not a validated or official model ranking. No frozen independent physics evaluator, matched budget, repeated trials or blind panel is available yet. Quota consumption is approximate and self-reported; plans and reset windows differ. Do not interpret it as monetary cost or general model capability.
+> These are exploratory pilot records, not a validated or official model ranking. No frozen independent physics evaluator, matched budget, repeated trials or blind panel is available yet. Do not interpret these results as a general model capability ranking.
 
 ## Explore the gallery / 作品展廊
 
@@ -58,14 +58,14 @@ Previewing generated code carries risk. The gallery loads screenshots first and 
 
 ## Pilot results / 首轮记录
 
-| Model | Score / 100* | Reported quota | Original artifact |
-|---|---:|---|---|
-| GPT-6.3 Astra | 90 | ~70% / 5h | [HTML](submissions/gpt-6.3-astra/octopus_on_wheels.html) |
-| MiniMax M4 | 79 | ~60% / month | [HTML](submissions/minimax-m4/octopus_on_wheels.html) |
-| Gemini Neon | 76 | ~10% / 5h | [HTML](submissions/gemini-neon/octopus_on_wheels.html) |
-| DeepSeek 1017 | 52 | ~20% / month | [HTML](submissions/deepseek-1017/octopus_on_wheels.html) |
-| HY4 | 35 | Unknown | [HTML](submissions/hy4/octopus_on_wheels.html) |
-| GPT-6.2 Sol | — | Quota exhausted | Unfinished |
+| Model | Score / 100* | Original artifact |
+|---|---:|---|
+| GPT-6.3 Astra | 90 | [HTML](submissions/gpt-6.3-astra/octopus_on_wheels.html) |
+| MiniMax M4 | 79 | [HTML](submissions/minimax-m4/octopus_on_wheels.html) |
+| Gemini Neon | 76 | [HTML](submissions/gemini-neon/octopus_on_wheels.html) |
+| DeepSeek 1017 | 52 | [HTML](submissions/deepseek-1017/octopus_on_wheels.html) |
+| HY4 | 35 | [HTML](submissions/hy4/octopus_on_wheels.html) |
+| GPT-6.2 Sol | — | Unfinished |
 
 \* Historical exploratory review judgments; not computed by the smoke test. See [machine-readable records and artifact hashes](leaderboard/results.json). We retain unfinished and failed cases rather than silently discarding them.
 
@@ -110,7 +110,7 @@ These checks cover basic rendering, runtime errors and SVG DOM structure, not co
 
 ## Contribute / 参与
 
-Run the unchanged challenge with a model of your choice, preserve the original artifact, and report model settings, tools, runtime, quota/cost and failures. See [the contribution guide](CONTRIBUTING.md). Constructive criticism and independent evaluation adapters are especially welcome.
+Run the unchanged challenge with a model of your choice, preserve the original artifact, and report model settings, tools, runtime and failures. See [the contribution guide](CONTRIBUTING.md). Constructive criticism and independent evaluation adapters are especially welcome.
 
 If this experiment makes you curious, consider [starring the repository](https://github.com/kong201315/OctoBench). It helps others discover the project.
 
@@ -120,7 +120,7 @@ If this experiment makes you curious, consider [starring the repository](https:/
 - [x] Bilingual documentation and static gallery source.
 - [ ] Standardize independent geometry adapters and rejection gates.
 - [ ] Repeat under matched settings; blind visual review and inter-rater agreement.
-- [ ] Separate quality, resource usage and reliability metrics.
+- [ ] Separate quality and reliability metrics.
 - [ ] Confirm redistribution rights and select appropriate licenses.
 
 ## Licensing / 发布许可
