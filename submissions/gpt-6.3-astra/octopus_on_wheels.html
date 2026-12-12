@@ -1,0 +1,1991 @@
+<!--
+  O C T O V E L O     八臂骑行社   /   日照海岬
+  单文件 SVG 动画，保存为 .html 即可运行。按 ? 查看操作，H 隐藏操作栏，D 进入观察模式。
+  本页的图形和字标由手写路径、程序几何、渐变和 SVG 文字组成。没有下载步骤或外部资源。
+
+  设计
+  把一张海滨单车赛海报变成可以拆看运动细节的作品。朱红的章鱼逆着风骑行，
+  黄铜护目镜、领巾的 8 号别针、手绘车标和远处的红白灯塔共享一组印刷色。
+  海面、岬角、草带与沙地按行程分层移动，空气与海鸟按模拟时间运动。
+  自行车局部坐标取 x 向前、y 向下、z 指向近侧。440 模型 px 对应 1 m。
+  同一组局部三维数据经侧倾、路面俯仰和正交相机投影，V 可连续切到前侧观察位。
+
+  八条触手
+  1 右、2 左绕住转向后的握把。3 右、4 左从踏板外侧靠近，按曲柄相位轮流下压。
+  5 右、6 左抱住座后错开的两根短杆稳定身体，腹部下缘固定在鞍座上。
+  7 随制动压力抬高、打开卷梢作信号。8 随转向和惯性横向配平并顺风收放。
+  各臂有独立根点、中心线、肌肉截面、吸盘材料点和末端约束。编号不会因投影变化互换。
+
+  传动与动力
+  Drive 使用 1/180 秒定步长。每次最多接收 100 ms 实时增量，页面失焦时清除时钟基准。
+  两曲柄从水平向前计角 θ、θ+π，长度 75。牙盘 48 齿，后飞轮 18 齿，链节数 108。
+  令 R=48p/(2π)，r=18p/(2π)，d=R−r，D=√(206²+19²)，以二分法求节距
+  108p=2√(D²−d²)+π(R+r)+2d asin(d/D)，得到 p≈5.56216955 px。
+  第 i 个滚子按弧长 i·p+Rθ 在外公切线和包角圆弧构成的闭环中运行。
+  链速 Rω，后飞轮角速度 48ω/18。棘爪单向约束使啮合时轮毂同速，滑行时可超越。
+  纵向力包含交替施力、滚阻、二次风阻和制动。设车轮半径 a=150/440 m，轴距 L=498/440 m，
+  后轮角速度 v/a，转角 δ 时前轮角速度 v/(a cosδ)，路径曲率 tanδ/L，
+  目标侧倾 atan(v² tanδ/(gL))。身体起伏、前移、侧摆、尾臂响应由阻尼振子驱动。
+  车速与踏频是按固定齿比互换的目标值，回调非零目标时会轻刹。滑行按钮将目标置零。
+  制动后保持滑行或停车，点踩踏即可恢复。暂停调角相当于在检修台上转动曲柄，
+  不累计地面里程。单帧推进三个动力学子步。倍率、时间轴和镜头彼此独立。
+
+  软体与接触
+  spine() 将受约束的分段三次曲线按弧长重采样。腿部求解器迭代调整横向弓高，
+  以触手长度、受力、目标距离和相位滞后限制关节形变。始终使用同一个弯曲分支。
+  圆柱握点使用渐细螺线。踏板的局部角由曲柄周期项、负载项与五次平滑翻面项叠加。
+  T 触发左右错开 0.16 秒的独立半转，再次翻面反向释放扭转。腕部从平台外缘绕入。
+  对踏板俯仰角 β，吸盘指向 n=(−sinβ,cosβ,0)，贴合点是轴心沿 z 偏移后再减 5.5n。
+  各截面中心从贴合点按截面半径与吸盘高度反推，扭转沿末段分布。由实际末端、
+  腹面方向与最后两枚吸盘连线复算接触误差。遮挡顺序依近远侧分组，轮、链、踏板
+  分层投影。吸盘由法向控制可见性与椭圆短轴，软体明暗带沿投影法线生成。
+
+  约束与误差
+  通过分开的 z 通道、外侧接近、腕部转弯半径和固定夹持面预防穿透。collisions()
+  对变半径胶囊链、框架胶囊、有限厚轮盘、链线和有向踏板盒做包围盒筛选及间隙计算。
+  故意贴合的末段仍进入总报警，第二个净距指标排除设计抓握。调试面板可叠加代理几何。
+  观察模式的刷新率取浏览器回调间隔，耗时取 performance.now() 的指数平滑值。
+  屏幕静止时保留上一帧读数。重心按头身质量与截面面积估计。
+
+  实测记录   2026-12-12
+  在 Node.js 24 和无头 Chromium 156 中运行。浏览器测试先禁网，再用 Playwright
+  setContent 载入整份成品。控制测试未发现页面异常、控制台错误或网络请求。
+  云端浏览器管理策略禁止直接导航到 file://，该路径返回 ERR_BLOCKED_BY_ADMINISTRATOR。
+  本机双击、其他浏览器和真实触屏硬件未实测。测试脚本和开发工具不随成品加载。
+
+  D → 自动验证调用同一份 Drive、solve、collisions，在隔离的状态副本上运行。
+  成品内置验证 20/20 通过。完整一周每隔 0.25° 取样，含首尾共 1,441 姿态，
+  再取 2,880 个连续动力学子步，总计 4,321 姿态。界面列出逐项容差与实测峰值。
+  另有独立传动场景覆盖起停、10 至 128 rpm、滑行、左右转向和粗糙路面。
+  曲柄相差最大偏差 7.28e−14°，齿比相位 3.16e−15 rad，链节啮合及闭合 2.24e−13 px。
+  每 0.1 px 链路弧长的弦长偏差峰值 1.64e−7 px，滚动误差峰值 3.00e−11 px。
+  12 与 60 Hz 回放及恢复的最大状态差 3.61e−16，稳态踏频偏差最高 0.05348 rpm。
+  末端与贴合面最大误差 3.18e−14 px，翻踏方向 1.36e−13°，整圈接缝 4.32e−14 px。
+  这些是局部几何在浮点数计算下的残差，未把 SVG 坐标取整或屏幕像素算进来。
+  最大相对伸缩 23.62%，最大采样曲率 0.07567 /px，最大动态单步位移 5.94 px。
+  代理穿透 0 px，除去指定抓握对后最小净距 3.320 px。额外跑了约 183 秒模拟时间的
+  交替输入压力测试，11,001 个采样姿态均未检出代理穿透。主动制造的六类穿透均触发检测。
+  在 390×844、1280×720、1280×800、1440×900、1600×960 等视口检查构图或交互。
+  实际操作了暂停、单步、三挡倍率、曲柄定位、检视相机、图层、验证、重置、翻踏、
+  起伏、转向、滑行、制动至停、重新启动、隐藏界面与帮助页。
+  2 核配额的云端无头 Chromium，1280×720。普通模式连续 130 帧测得 33.23 FPS，
+  平均动力学 0.081 ms、约束 0.85 ms、含约束的 SVG 更新 6.15 ms，均不含浏览器绘制。
+  转向加速与粗糙路面 80 帧为 34.06 FPS，检测相机加全部图层 80 帧为 32.17 FPS。
+  该环境未达到 60 FPS 目标。DOM 节点复用，验证按需分段执行，未按帧率删减接触或传动。
+
+  渲染迭代与局限
+  第一轮从主视角和前侧观察位发现两条承重臂重合、尾臂轮廓相叠、前轮逼近画框。
+  错开后架握杆，调整空间引导点和相机俯角，按投影高度移动路沿。新姿态下 6、8 号臂
+  曾穿入约 3.15 px，再次分离横向引导点并重跑整圈、翻转和复合操控检查。
+  第二轮修正腕部贴合测量、制动信号响应、长时间变速引起的尾臂相位跳变。
+  以积分行程驱动视差，避免相机切换重算历史位移。调整叉冠与轮胎间隙。
+  第三轮重排竖屏标志和操作区，给前轮与观察栏留出距离，重新绘制眼部反光、额斑、
+  领巾徽章、支撑阴影及手写字标。复测各层的合成开销，限制合成提示的使用范围。
+  碰撞检查是离散近似，不覆盖每个装饰件或任意两采样点间的连续扫掠。软体靠形状与
+  长度约束维持，不求解流体压强。头部为随视角调整的插画曲面。固定近远层无法精确
+  表达所有局部自遮挡。轮胎按单轨点接触处理，路面高度影响俯仰和身体反馈，里程以
+  路径弧长计。忽略轮胎压缩、链条松垂和真实齿形的多边形速度波动。
+-->
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Octovelo · 八臂骑行社</title>
+<style>
+*{box-sizing:border-box}html,body,svg#world{width:100%;height:100%;padding:0;margin:0;display:block;overflow:hidden}
+svg{user-select:none;-webkit-user-select:none;touch-action:none;font-family:Arial,"PingFang SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+.button{cursor:pointer;outline:none}.button:hover .plate,.button:focus-visible .plate{stroke:#ffd069;stroke-width:3px}.button:active{opacity:.84}
+.mono{font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace}
+</style></head><body>
+<svg id="world" viewBox="0 0 1600 960" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="八臂骑行社。空格暂停，方向键加减速和转向，B 刹车，D 调试，V 换视角。">
+<defs>
+<radialGradient id="shadeFootprint"><stop stop-color="#662a21" stop-opacity=".66"/><stop offset=".62" stop-color="#783522" stop-opacity=".29"/><stop offset="1" stop-color="#864421" stop-opacity="0"/></radialGradient>
+</defs><g id="seascape"/><g id="ink"/><g id="debug"/><g id="ui"/></svg>
+<script>
+'use strict';
+const NS='http://www.w3.org/2000/svg', $=q=>document.getElementById(q);
+const {cos,sin,sqrt,hypot,atan2,PI,abs,min,max,exp}=Math, TAU=PI*2, D=180/PI,
+ clamp=(x,a=0,b=1)=>max(a,min(b,x)), lerp=(a,b,t)=>a+(b-a)*t,
+ sm=(x)=>clamp(x)**2*(3-2*clamp(x)), f=x=>Math.round(x*100)/100, fmt=(x,n=1)=>x.toFixed(n);
+const V=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],
+ mul=(a,m)=>[a[0]*m,a[1]*m,a[2]*m], mix=(a,b,t)=>V(a,mul(sub(b,a),t)),
+ dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], len=a=>sqrt(dot(a,a)), unit=a=>mul(a,1/(len(a)||1)),
+ cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+ dist=(a,b)=>len(sub(a,b)), normAngle=a=>atan2(sin(a),cos(a)), rotateAround=(v,a,t)=>V(V(mul(v,cos(t)),mul(cross(a,v),sin(t))),mul(a,(1-cos(t))*dot(a,v)));
+const attr=(n,k,v)=>n.setAttribute(k,v), path=(n,d)=>attr(n,'d',d), tr=(n,t)=>attr(n,'transform',t),
+ show=(n,b)=>n.style.display=b?'':'none', xy=p=>f(p[0])+','+f(p[1]), line=p=>'M'+p.map(xy).join('L'),
+ pos=(p,scale=1,a=0)=>'translate('+xy(p)+') rotate('+f(a)+') scale('+scale+')';
+function svg(parent,tag='g',props={},html=''){
+ const node=document.createElementNS(NS,tag);
+ for(const k in props) attr(node,k,props[k]);
+ if(html) node.innerHTML=html;
+ if(parent)parent.appendChild(node);
+ return node;
+}
+function cubic(a,b,c,d,t){
+ const u=1-t;
+ return V(V(mul(a,u*u*u),mul(b,3*u*u*t)),V(mul(c,3*u*t*t),mul(d,t*t*t)));
+}
+function curve(out,b,c,d,n){
+ const a=out[out.length-1];
+ for(let i=1;i<=n;i++)out.push(cubic(a,b,c,d,i/n));
+}
+function arcLength(arr){
+ let s=0;
+ for(let i=1;i<arr.length;i++)s+=dist(arr[i],arr[i-1]);
+ return s;
+}
+function camera(s,g,aux,scale=1,centerX=810,centerY=583){
+ const yaw=(19+aux*43)*PI/180+s.turn*.049, elev=(11+aux*7)*PI/180,
+ sy=sin(yaw), cy=cos(yaw), se=sin(elev), ce=cos(elev),
+ sl=sin(s.lean),cl=cos(s.lean), pitch=atan2(g.yFront-g.yRear,498),
+ sp=sin(pitch),cp=cos(pitch);
+ const offset=(g.yRear+g.yFront)/2;
+ const project=([x,y,z])=>{
+  let h=(y-150)*cl+z*sl+150;
+  const zz=z*cl-(y-150)*sl;
+  const xx=x*cp-h*sp, yy=x*sp+h*cp+offset;
+  const q=xx*sy+zz*cy;
+  return [centerX+(xx*cy-zz*sy)*scale,centerY+(yy*ce+q*se)*scale,(q*ce-yy*se)*scale];
+ };
+ project.scale=scale; project.aux=aux; project.yaw=yaw; project.el=elev;
+ const origin=project([0,0,0]);
+ project.vector=v=>mul(sub(project(v),origin),1/scale);
+ return project;
+}
+/* Drivetrain and bicycle model. World paths use travelling distance in px;
+   velocities, gravity and force per unit mass use SI. Clockwise positive. */
+const Drive = (()=>{
+  const pi=Math.PI, tau=2*pi, dt=1/180, ppm=440, tire=150, base=498, K=ppm/tire;
+  const ratio=48/18, toSpeed=tau/60*ratio/K, links=108;
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), mod=(x,p)=>x-p*Math.floor(x/p);
+  const mix=(a,b,h,k)=>a+(b-a)*(-Math.expm1(-h*k));
+  // Equal arc pitch on the two pitch circles. Solve the external common
+  // tangent loop for an even link count, including the unequal wrap arcs.
+  const D=Math.hypot(206,19), theta=Math.atan2(19,206);
+  let lo=4, hi=7;
+  for(let i=0;i<54;i++){
+    const p=(lo+hi)/2, d=30*p/tau;
+    if(2*(Math.sqrt(D*D-d*d)+d*Math.asin(d/D))+33*p>p*links) lo=p;
+    else hi=p;
+  }
+  const pitch=(lo+hi)/2, R=48*pitch/tau, r=18*pitch/tau, linkLength=links*pitch;
+  const beta=Math.asin((R-r)/D), a=theta-pi/2-beta,b=theta+pi/2+beta;
+  const top=D*Math.cos(beta), wrap=(b-a)*R, cogPhase=a+pitch/(2*r), ringPhase=a+(pitch/2-top)/R;
+  const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+  function chain(q){
+    let u=mod(q,linkLength);
+    if(u<top) return [-249+r*ca-u*sa,r*sa+u*ca,32];
+    u-=top;
+    if(u<wrap) return [-43+R*Math.cos(a+u/R),19+R*Math.sin(a+u/R),32];
+    u-=wrap;
+    if(u<top) return [-43+R*cb-u*sb,19+R*sb+u*cb,32];
+    u-=top;
+    return [-249+r*Math.cos(b+u/r),r*Math.sin(b+u/r),32];
+  }
+  function road(s,x){
+    if(!s.rough) return 0;
+    const q=s.dist+x;
+    return s.rough*(9*Math.sin(q*.00228)+5.2*Math.sin(q*.00493+1.1)
+      +2.65*Math.sin(q*.00774+2.5)+1.2*Math.sin(q*.013+3.3)+.43*Math.sin(q*.024+1.6));
+  }
+  function setRPM(s,rpm){
+    s.input.rpm=clamp(rpm,0,128);
+    s.input.speed=s.input.rpm*toSpeed*3.6;
+  }
+  function setSpeed(s,kmh){ setRPM(s,kmh/(toSpeed*3.6)); }
+  function fresh(){
+    const v=19/3.6, crank=pi/6;
+    const s={time:0,flutter:0,dist:0,accum:0,v,accel:0,crank,omega:v*K/ratio,
+      front:0,rear:0,wRear:v*K,wFront:v*K,engaged:true,
+      x:0,z:0,yaw:0,heading:0,steer:0,turn:0,lean:0,brake:0,rough:0,effort:.14,
+      signal:0,sway:0,heave:0,surge:0,curl:0,lateral:0,
+      vsignal:0,vsway:0,vheave:0,vsurge:0,vcurl:0,vlean:0,floor:0,
+      flips:0,flipTime:0,flipping:false,paused:false,rate:1,
+      input:{turn:0,brake:0,rough:0,flip:false}};
+    setSpeed(s,19);
+    return s;
+  }
+  function flip(s){ if(!s.flipping){s.flipping=true;s.flipTime=0;} }
+  function spring(s,key,h,goal,k,d=.8) {
+    const vel='v'+key;
+    s[vel]+=h*(k*k*(goal-s[key])-2*d*k*s[vel]);
+    s[key]+=h*s[vel];
+  }
+  function step(s,h=dt){
+    const c=s.input, oldV=s.v, oldW=s.omega, oldF=s.wFront;
+    s.time+=h;s.flutter+=h*(2.4+1.5*Math.min(1,s.v/9));
+    if(c.flip){flip(s);c.flip=false;}
+    if(s.flipping && (s.flipTime+=h)>=1.24){s.flips++;s.flipping=false;s.flipTime=0;}
+    s.rough=mix(s.rough,clamp(c.rough,0,1),h,3.1);
+    const target=c.rpm*toSpeed, err=target-s.v;
+    // At a lower nonzero setpoint the rider feathers the brakes. Zero cadence
+    // means pure freewheel, with only rolling and aerodynamic resistance.
+    const trim=target>0 ? clamp((-err-.12)*.35,0,.38) : 0;
+    s.brake=mix(s.brake,clamp(Math.max(trim,c.brake),0,1),h,14);
+    const resistance=.083+.061*s.rough+.0061*s.v*s.v;
+    const maxForce=Math.min(2.15,13/(s.v+.15));
+    const want=target>0 && err>-.12 && s.brake<.12;
+    // One-way clutch. No forward torque is available until the free crank
+    // catches the hub. The alternating stroke modulates available thrust.
+    const clutch=want && oldW>=s.wRear/ratio;
+    const load=want?clamp((resistance+err*1.58)/maxForce,0,1):0;
+    s.effort=mix(s.effort,load,h,10);
+    const thrust=clutch ? maxForce*s.effort*(1+.133*Math.cos(2*s.crank-.35)):0;
+    s.v=Math.max(0,oldV+h*(thrust-resistance-4.35*s.brake));
+    s.accel=(s.v-oldV)/h;
+    s.wRear=s.v*K;
+    const cap=s.wRear/ratio;
+    // Bounded cadence change when picking up the freewheel, with a positive
+    // stop at zero and no relative motion through a locked hub.
+    let freeW=oldW+clamp((target*K/ratio-oldW)*4.6,-10-7*s.brake,12)*h;
+    if(!target || s.brake>.12)freeW=Math.max(0,oldW-h*(7+10*s.brake));
+    s.omega=clutch?cap:Math.min(cap,Math.max(0,freeW));
+    s.engaged=want && s.omega>=cap;
+    s.crank+=.5*h*(s.omega+oldW);
+    const ds=(oldV+s.v)*.5*h*ppm;
+    s.rear+=ds/tire;
+    s.dist+=ds;
+    // Single-track no-slip model. The front contact traces a longer arc.
+    s.turn=mix(s.turn,clamp(c.turn,-1,1),h,5.7);
+    const lim=Math.atan(Math.min(.425, .315*9.81*(base/ppm)/(s.v*s.v+.001)));
+    s.steer=s.turn*lim;
+    const curvature=Math.tan(s.steer)/base, da=ds*curvature;
+    s.x+=ds*Math.cos(s.yaw+da*.5);
+    s.z+=ds*Math.sin(s.yaw+da*.5);
+    s.yaw+=da;s.heading=s.yaw;
+    s.wFront=s.wRear/Math.cos(s.steer);
+    s.front+=.5*h*(s.wFront+oldF);
+    spring(s,'lean',h,Math.atan(s.v*s.v*ppm*curvature/9.81),12,.94);
+    s.lateral=mix(s.lateral,90*s.turn*Math.min(1,s.v/4),h,2.1);
+    // Inertial secondary motion. The low-pass road reference keeps the
+    // rider from rigidly following every ripple in the contact patch.
+    const floor=.74*road(s,-249)+.26*road(s,249);
+    s.floor=mix(s.floor,floor,h,12);
+    const power=clamp(s.omega*.24,0,1)*(.36+.64*s.effort);
+    spring(s,'heave',h,clamp((s.floor-floor)*.54+4.4*power*Math.cos(2*s.crank-.4),-10,10),24,.74);
+    spring(s,'sway',h,-27*s.lean+5*power*Math.sin(s.crank),12);
+    spring(s,'surge',h,clamp(-4.4*s.accel,-13,15),10,.82);
+    spring(s,'signal',h,s.brake,12,1);
+    spring(s,'curl',h,clamp(.82*s.turn+.46*s.brake-.12*s.accel,-1,1),7.4,.68);
+  }
+  function advance(s,realDt){
+    if(s.paused) return 0;
+    s.accum+=clamp(realDt,0,.1)*s.rate;
+    const n=Math.floor((s.accum+1e-12)/dt);
+    for(let i=0;i<n;i++)step(s,dt);
+    s.accum=Math.max(0,s.accum-n*dt);
+    return n;
+  }
+  function seek(s,angle){s.crank=angle;}
+  function geometry(s){
+    const pedals=[];
+    for(let i=0;i<2;i++){
+      const sign=1-2*i, a=s.crank+i*pi, x=-43+75*Math.cos(a), y=19+75*Math.sin(a);
+      const t=clamp((s.flipTime-.16*i)/1.08,0,1);
+      const eased=t*t*t*(10+t*(-15+6*t));
+      // A return flip unwinds the wrist instead of accumulating torsion.
+      const pitch=sign*pi*(s.flips%2 ? 1-eased : eased)+.235*Math.sin(a-.75)+.072*Math.cos(2*a)
+        +.092*s.brake-.036*s.effort;
+      pedals.push({center:[x,y,76*sign],axle:[x,y,40*sign],a,pitch});
+    }
+    return {pedals,ring:s.crank,cog:s.crank*ratio,chain:s.crank*R,
+      rear:s.rear,front:s.front,steer:s.steer,lean:s.lean,yRear:road(s,-249),yFront:road(s,249)};
+  }
+  // Deterministic, isolated acceptance tests. Every result is measured
+  // on a fresh copy, including the freewheel and every chain roller.
+  function check(){
+    const results=[];
+    const test=(name,value,limit,unit)=>results.push({name,value,limit,unit,ok:Number.isFinite(value)&&value<=limit});
+    const s=fresh(), N=1440, abs=Math.abs;
+    let phase=0,ratioErr=0,mesh=0,seam=0,travel=0;
+    const separation=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]);
+    // Reconstruct engagement errors from roller positions, not just angles.
+    const tooth=(phi,ref,rad)=>abs(mod((phi-ref)*rad,pitch)-pitch/2);
+    for(let i=0;i<=N;i++){
+      seek(s,tau*i/N);
+      const g=geometry(s), [u,v]=g.pedals;
+      const p=u.center,q=v.center;
+      phase=Math.max(phase,abs((v.a-u.a)*180/pi-180),
+        Math.hypot(p[0]+q[0]+86,p[1]+q[1]-38)/75*180/pi);
+      ratioErr=Math.max(ratioErr,abs(g.cog*18-g.ring*48)/18,abs(g.chain/R-g.ring));
+      for(let j=0;j<links;j++){
+        const d=g.chain+j*pitch, xy=chain(d), [x,y]=xy;
+        if(abs(Math.hypot(x+43,y-19)-R)<1e-8)
+          mesh=Math.max(mesh,tooth(Math.atan2(y-19,x+43),g.ring+ringPhase,R));
+        if(abs(Math.hypot(x+249,y)-r)<1e-8)
+          mesh=Math.max(mesh,tooth(Math.atan2(y,x+249),g.cog+cogPhase,r));
+        if(j%9===0){
+          seam=Math.max(seam,separation(xy,chain(d-linkLength)));
+          travel=Math.max(travel,abs(separation(xy,chain(d+.1))-.1));
+        }
+      }
+    }
+    test('曲柄对置',phase,1e-8,'°');
+    test('齿比相位',ratioErr,1e-8,'rad');
+    test('链节啮合与闭合',Math.max(mesh,seam),1e-6,'px');
+    test('链速连续',travel,2e-7,'px');
+    let rolling=0,drive=0,tracking=0,faults=0,roughRange=0,peakTurn=0,peakLean=0;
+    const requireState=ok=>{if(!ok)faults++;};
+    const session=(duration,rpm,brake=0,turn=0,rough=0,verify=false)=>{
+      setRPM(s,rpm); Object.assign(s.input,{brake,turn,rough});
+      for(let i=0;i<Math.round(duration/dt);i++){
+        const oldDist=s.dist, oldRear=s.rear, oldFront=s.front, prevV=s.v, prevSteer=s.steer;
+        step(s);
+        const dRear=(s.rear-oldRear)*tire, dFront=(s.front-oldFront)*tire;
+        const arc=.5*dt*ppm*(s.v/Math.cos(s.steer)+prevV/Math.cos(prevSteer));
+        rolling=Math.max(rolling,abs(dRear-(s.dist-oldDist)),abs(arc-dFront));
+        const diff=s.omega*48/18-s.wRear;
+        drive=Math.max(drive,s.engaged?abs(diff):Math.max(0,diff));
+        if(verify&&duration-i*dt<=1) tracking=Math.max(tracking,abs(rpm-s.omega*60/tau));
+        roughRange=Math.max(roughRange,abs(road(s,249)-road(s,-249)));
+        peakTurn=Math.max(peakTurn,abs(s.steer));peakLean=Math.max(peakLean,abs(s.lean));
+        requireState(Number.isFinite(s.v+s.crank+s.omega+s.yaw+s.heave+s.surge+s.curl+s.sway)
+          &&s.v>=0&&s.omega>=0&&Math.abs(s.lean)<.35&&Math.abs(s.heave)<13);
+      }
+    };
+    session(2,0,1);
+    requireState(s.v===0&&s.omega===0);
+    session(6,10,0,0,0,true); requireState(s.v>0&&s.v<1.1);
+    session(8,64,0,-1,1,true); requireState(s.lean<-.2&&s.steer<0&&s.v>5);
+    flip(s);session(9,105,0,1,1,true); requireState(s.flips===1&&s.lean>.2&&s.v>9);
+    session(18,128,0,0,0,true);
+    requireState(s.v>11.7&&s.engaged&&roughRange>5&&peakLean>.2&&peakTurn>.07);
+    const vmax=s.v;
+    session(3,0);
+    requireState(s.v>3&&s.v<vmax&&s.omega===0&&!s.engaged);
+    session(1,95,.34,-1,1);
+    requireState(s.accel<0&&s.lean<0);
+    session(4,0,1,1,1);
+    requireState(s.v===0&&s.omega===0&&abs(s.lean)<.01);
+    test('前后轮滚动',rolling,1e-7,'px');
+    test('驱动与棘轮',drive,1e-7,'rad/s');
+    test('稳态踏频',tracking,.28,'rpm');
+    test('起停与复合操控',faults,0,'次');
+    // 12 vs 60 Hz, followed by pause, a tab suspension, and restart.
+    let frameError=0;
+    const run=rate=>{
+      const u=fresh();setSpeed(u,30);u.input.turn=-.73;u.input.rough=.8;flip(u);
+      for(let k=0;k<3*rate;k++)advance(u,1/rate);
+      const t=u.time;
+      u.paused=true; advance(u,80);
+      frameError=Math.max(frameError,abs(u.time-t));
+      u.paused=false; advance(u,80);
+      frameError=Math.max(frameError,abs(u.time-t-.1));
+      return u;
+    };
+    const slow=run(12),fast=run(60);
+    for(const key of ['time','dist','v','yaw','lean','crank','rear','front','heave'])
+      frameError=Math.max(frameError,abs(slow[key]-fast[key]));
+    test('跨帧率与恢复',frameError,1e-8,'');
+    return results;
+  }
+
+  return {check,fresh,step,advance,seek,geometry,chain,road,flip,setRPM,setSpeed,
+    R,r,ratio,pitch,links,linkLength,ringPhase,cogPhase,ppm,dt};
+})();
+// The wheels, cog and chainring are circles in separate local planes.
+// Axles, frame tubes, handlebars and both faces of the pedals span those planes.
+function bikeBarPoint(s,x,y,z) {
+  const c=Math.cos(s.steer),sn=Math.sin(s.steer);
+  return [165+(x-165)*c-z*sn,y,(x-165)*sn+z*c];
+}
+function bikeGrip(s,side){return bikeBarPoint(s,214,-240,94*side)}
+function buildBike(layers){
+  const F=layers.frame, tau=Math.PI*2, D=Drive, callbacks=[];
+  const ink='#102d36',rubber='#132c36',gold='#f4ac3f',light='#fff1b2',cream='#fff6d8';
+  function g(parent,html=''){
+    const n=document.createElementNS('http://www.w3.org/2000/svg','g');
+    parent.appendChild(n);if(html)n.innerHTML=html; return n;
+  }
+  const tr=(n,v)=>{if(n._matrix!==v){n._matrix=v;n.setAttribute('transform',v);}};
+  const mat=(n,a,b,c,d,x,y)=>tr(n,'matrix('+[a,b,c,d,x,y].join(' ')+')');
+  const round=v=>Math.round(v*100)/100, pt=a=>round(a[0])+','+round(a[1]);
+  function plane(parent,base,html,xy=(x,y)=>[x,y,0]){
+    const node=g(parent,html); callbacks.push((s,G,P)=>{
+      const o=typeof base==='function'?base(s,G):base;
+      const a=P(o), proj=b=>P([b[0]+o[0],b[1]+o[1],b[2]+o[2]]);
+      const b=proj(xy(1,0,s,G)),c=proj(xy(0,1,s,G));
+      mat(node,b[0]-a[0],b[1]-a[1],c[0]-a[0],c[1]-a[1],a[0],a[1]);
+    });return node;
+  }
+  const xyPlane=(z=0,html,parent=F)=>plane(parent,[0,0,z],html);
+  function grad(id,stops,hor=false){
+    return '<linearGradient id="bk'+id+'" x2="'+(+hor)+'" y2="'+(+!hor)+'">'+stops.map(([o,c])=>'<stop offset="'+o+'" stop-color="'+c+'"/>').join('')+'</linearGradient>';
+  }
+  g(F,`<defs>
+    ${grad('Gold',[[0,'#965025'],[.16,'#ffd963'],[.28,'#fff3ad'],[.45,'#ffc546'],[.67,'#da7927'],[.84,'#a84b20'],[1,'#f7a944']])}
+    ${grad('Blue',[[0,'#0c4250'],[.17,'#308e90'],[.23,'#6fb29c'],[.31,'#197479'],[.5,'#0a535b'],[.85,'#0c3545'],[1,'#196375']])}
+    ${grad('Leather',[[0,'#ffa35d'],[.35,'#b75b28'],[.65,'#9d391e'],[1,'#46282a']])}
+    ${grad('Chrome',[[0,'#3c6d72'],[.17,'#aed0c1'],[.31,'#ffffdf'],[.48,'#d0d6ba'],[.56,'#48636c'],[.87,'#1a4451'],[1,'#9ab8af']])}
+    ${grad('Rim',[[0,'#ffedba'],[.4,'#fff3d8'],[.53,'#9a8c6b'],[.7,'#dcb67b'],[1,'#f4e2b7']])}
+    ${grad('Glass',[[0,'#fffef0'],[.33,'#fff6bc'],[.76,'#ffd653'],[1,'#fda72b']],true)}
+    <g id="bkBolt"><circle r="6.7" fill="url(#bkGold)" stroke="${ink}" stroke-width="1.8"/><path d="M-4 0L-2-3.5H2L4 0 2 3.5H-2Z" fill="${ink}"/><path d="M-2 -1L-1-2H1L2-1" fill="none" stroke="${cream}" stroke-width="1.3"/></g>
+    <g id="bkBrake"><path d="M-12 -4Q-8 6 -13 16L-7 18 4 4 12 5 14-6 11-13" fill="none" stroke="${ink}" stroke-width="8" stroke-linejoin="round"/><path d="M-12 -4Q-8 6 -13 16M-7 18L4 4 12 5 14-6 11-13" fill="none" stroke="url(#bkChrome)" stroke-width="4.3" stroke-linejoin="round"/><use href="#bkBolt"/><rect x="-25" y="15" width="24" height="6" rx="2" fill="${ink}"/><path d="M-21 16h15" stroke="#93bdb3" stroke-width="1.5"/></g>
+    </defs>`);
+  // Project each tube along its axis. Its cross-section stays circular even in the inspection camera.
+  function rod(parent,a,b,w,finish='Blue',decal='',repeat=0){
+    const node=g(parent,`<rect x="-0.7" y="-5.8" width="101.4" height="11.6" rx="1.5" fill="${ink}"/>
+      <rect x="0" y="-4.5" width="100" height="9" fill="url(#bk${finish})"/>${decal}`);
+    if(repeat) g(node,`<path d="${Array.from({length:repeat-1},(_,i)=>'M'+((i+1)*100/repeat-2)+' -4.6l4 9.2').join('')}" stroke="#562d22" opacity=".8" stroke-width="1.6" fill="none"/>`);
+    callbacks.push((s,G,P)=>{
+      const A=P(typeof a==='function'?a(s,G):a), B=P(typeof b==='function'?b(s,G):b),
+            x=(B[0]-A[0])*.01,y=(B[1]-A[1])*.01,l=P.scale*w/(10*Math.max(.0001,Math.hypot(x,y)));
+      mat(node,x,y,-y*l,x*l,A[0],A[1]);
+    });return node;
+  }
+  function cord(parent,points,width,col,hl=0){
+    const node=g(parent,`<path fill="none" stroke="${col}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>${hl?'<path fill="none" stroke="'+hl+'" stroke-width="'+(width*.45)+'" stroke-linecap="round" stroke-linejoin="round"/>':''}`);
+    callbacks.push((s,G,P)=>{
+      const d=points(s,G).map(q=>typeof q==='string'?q:pt(P(q))).join(' ');
+      node.firstChild.setAttribute('d',d);
+      if(hl)node.lastChild.setAttribute('d',d);
+      if(node._sc!==P.scale){
+        node._sc=P.scale;node.firstChild.setAttribute('stroke-width',width*P.scale);
+        if(hl)node.lastChild.setAttribute('stroke-width',width*.45*P.scale);
+      }
+    });
+  }
+  const collar=(x=0,w=6,name='Gold')=>`<rect x="${x}" width="${w}" y="-5.4" height="10.8" fill="url(#bk${name})"/>`;
+  const enamel=collar(0,6)+collar(94,6)+collar(8,.9)+collar(91,.9);
+  function wheel(isFront) {
+    const cx=isFront?249:-249;
+    const base=(s,z)=>[cx-(isFront?Math.sin(s.steer)*z:0),0,(isFront?Math.cos(s.steer):1)*z];
+    const wheelP=(z,html)=>plane(F,s=>base(s,z),html,(x,y,s)=>isFront?[x*Math.cos(s.steer),y,x*Math.sin(s.steer)]:[x,y,0]);
+    const circles=(items)=>items.map(([r,w,c,extra])=>`<circle r="${r}" fill="none" stroke="${c}" stroke-width="${w}" ${extra||''}/>`).join('');
+    const tire=circles([[141.5,17,rubber],[145,4,'#24404a'],[139,2,'#0a2734']]);
+    rod(F,s=>base(s,-23),s=>base(s,4),13,'Chrome');
+    // A tubular casing is swept along a projected circle. Its circular
+    // cross section retains its thickness as the front wheel goes edge-on.
+    const casing=g(F,'<path fill="none" stroke="'+rubber+'" stroke-linecap="round" stroke-linejoin="round"/>').firstChild;
+    const spokes=g(F,'<path fill="none" stroke="#123744" opacity=".94"/>').firstChild;
+    F.insertBefore(spokes.parentNode,casing.parentNode);
+    const spokeCount=28;
+    callbacks.push((s,G,P)=>{
+      const c=isFront?Math.cos(s.steer):1,sn=isFront?Math.sin(s.steer):0;
+      const proj=(x,y,z=0)=>pt(P([cx+x*c-z*sn,y,x*sn+z*c]));
+      const r=141.5,k=r*.55228474983;
+      casing.setAttribute('d','M'+proj(r,0)+'C'+proj(r,k)+' '+proj(k,r)+' '+proj(0,r)+'S'+proj(-r,k)+' '+proj(-r,0)+' '+proj(-k,-r)+' '+proj(0,-r)+' '+proj(r,-k)+' '+proj(r,0)+'Z');
+      let d='';
+      for(let n=0;n<spokeCount;n++){
+        const a=(isFront?G.front:G.rear)+tau*n/spokeCount;
+        const b=a+(n%2?1:-1)*1.33;
+        d+='M'+proj(130*Math.cos(a),130*Math.sin(a))+'L'+proj(8*Math.cos(b),8*Math.sin(b),n%4<2?13:-13);
+      }
+      spokes.setAttribute('d',d);
+      if(casing._scale!==P.scale){
+        casing._scale=P.scale; casing.setAttribute('stroke-width',17*P.scale); spokes.setAttribute('stroke-width',1.22*P.scale);
+      }
+    });
+    const rad=(r,a)=>pt([r*Math.cos(a),r*Math.sin(a)]);
+    let nuts='',flanges='';
+    for(let n=0;n<spokeCount;n++){
+      const a=tau*n/spokeCount;
+      nuts+='M'+rad(131,a)+'L'+rad(124.5,a);
+      if(n%2)flanges+='M'+rad(8.4,a)+'l.1 .1';
+    }
+    const rim=wheelP(3.1,tire+circles([
+      [146,1,'#45545a','stroke-dasharray="156 44 76 140 93 410" transform="rotate(179)"'],
+      [139.3,6.7,'#d08a43'],[140,4.5,'#f0bd6a'],[141.8,1.2,'#ffedb8'],[134,2.3,ink],
+      [131.4,4,'url(#bkRim)'],[128.6,1.9,ink]]));
+    const spin=g(rim,`
+      <path d="${nuts}" stroke="${ink}" stroke-width="2.4" fill="none"/>
+      ${circles([[138.9,5.8,ink,'stroke-dasharray="35 364 40 434" transform="rotate(-17)"'],[139,1.6,cream,'stroke-dasharray="23 376 26 460" transform="rotate(-15)"'],[134.1,1.5,'#fff6d3','stroke-dasharray="33 98 60 73 58 133 16 374"']])}
+      <path d="M0 129v-14" stroke="${ink}" stroke-width="3"/><path d="M0 127v-8" stroke="${gold}" stroke-width="1.5"/>
+      <circle r="12" stroke="${ink}" stroke-width="2" fill="url(#bkChrome)"/><path d="${flanges}" stroke="${ink}" fill="none" stroke-linecap="round" stroke-width="1.8"/>`);
+    callbacks.push((s,G)=>tr(spin,'rotate('+((isFront?G.front:G.rear)%tau*360/tau)+')'));
+    rod(F,s=>base(s,3),s=>base(s,21),16,'Chrome');
+    wheelP(21,'<circle r="11" fill="url(#bkGold)" stroke="'+ink+'" stroke-width="2"/><use href="#bkBolt"/>');
+  }
+  const seat=[-125,-225,0],bb=[-43,19,0],rearJoint=[-105,-170,0];
+  function rearStay(side){
+    const grip=side>0?-235:-294,z=side*21,axle=[-249,0,z];
+    // Both stays keep their lateral clearance all the way past the tire,
+    // then converge on the seat cluster and the bottom bracket shell.
+    const low=[-85,15,z],high=[-143,-126,z];
+    rod(F,axle,low,8,'Blue',collar(5,8)+collar(14,1.7));
+    rod(F,low,[-43,19,side*15],8,'Blue',collar(0,13));
+    rod(F,axle,high,7.5,'Blue',enamel);
+    rod(F,high,rearJoint,8,'Blue',collar(83,17));
+    rod(F,axle,[-270,-189,side*31],4,'Chrome');
+    rod(F,[-308,-189,side*31],[-99,-186,side*5],5.3,'Blue',enamel);
+    rod(F,[grip,-189,side*24],[grip,-196,side*27],11,'Gold');
+    rod(F,[grip,-196,side*26],[grip,-196,side*67],11,'Leather',collar(88,12),7);
+    xyPlane(z,`<path d="M-262 -2Q-263 15 -246 11L-223 3 -221-5 -239-5 -247-16 -255-12Z" fill="url(#bkBlue)" stroke="${ink}" stroke-width="2"/><use href="#bkBolt" x="-249"/>`);
+  }
+  rearStay(-1);
+  wheel(false);
+  rearStay(1);
+  rod(F,[-143,-126,-21],[-143,-126,21],7,'Chrome');
+  
+  rod(F,[-308,-189,-31],[-308,-189,31],5.3);
+  xyPlane(-67,'<circle cx="-294" cy="-196" r="6.4" fill="url(#bkGold)" stroke="'+ink+'" stroke-width="1.5"/><circle cx="-294" cy="-196" r="2.8" fill="'+ink+'"/>');
+  xyPlane(67,'<circle cx="-235" cy="-196" r="6.4" fill="url(#bkGold)" stroke="'+ink+'" stroke-width="1.5"/><circle cx="-235" cy="-196" r="2.8" fill="'+ink+'"/>');
+  const tailLight=xyPlane(31,`<path d="M-309 -189Q-319-175 -305-173L-300-175 -301-187Z" fill="#e64029" stroke="${ink}" stroke-width="2.4"/><path d="M-309 -181v3" stroke="${cream}" stroke-width="3" stroke-linecap="round"/>`);
+  callbacks.push(s=>{tailLight.firstChild.setAttribute('fill',s.brake>.1?'#ffba38':'#e64029');tailLight.lastChild.setAttribute('stroke-width',1+3*s.brake);});
+  // Frame, seat cluster and saddle rails.
+  rod(F,seat,bb,11,'Chrome',collar(0,6)+collar(13,3));
+  rod(F,[-109,-178,0],bb,15,'Blue',enamel+collar(19,1)+collar(21,10,'Gold')+collar(32,1.4));
+  rod(F,[-108,-172,0],[170,-180,0],13.5,'Blue',enamel+collar(17,.8)+collar(19,2)+collar(22,.7));
+  rod(F,bb,[179,-151,0],18,'Blue',enamel+`
+    <path d="M14-4.5h10l-2 9H12Zm12 0h2l-2 9h-2Zm48 0h2l-2 9h-2Zm4 0h10l-2 9H76Z" fill="${light}"/>
+    <text x="50" y="2.27" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-style="italic" font-size="6.7" textLength="35" lengthAdjust="spacingAndGlyphs" fill="${cream}">OCTOVELO</text>`);
+  rod(F,[161,-197,0],[179,-149,0],21,'Blue',collar(0,15)+collar(83,17)+collar(19,4)+collar(76,4));
+  rod(F,[156,-217,0],[164,-196,0],12,'Chrome',collar(78,22));
+  xyPlane(0,`<path d="M-162-221L-141-201H-109L-80-221Z" fill="none" stroke="${ink}" stroke-width="5"/>
+    <path d="M-162-221L-141-201H-109L-80-221" fill="none" stroke="#b38956" stroke-width="2"/>
+    <use href="#bkBolt" x="-120" y="-208"/>`);
+  const saddle=`<path d="M-179-226C-180-240 -150-234 -119-230S-69-234 -67-224Q-66-218 -80-218C-111-218 -127-215 -155-211Q-178-209 -179-226Z" fill="url(#bkLeather)" stroke="${ink}" stroke-width="3.5"/><path d="M-175-229Q-166-236 -121-228T-71-225" stroke="#ffb962" stroke-width="2" fill="none"/><path d="M-173-221Q-172-214 -152-216T-106-221" stroke="#f7d08b" stroke-width="1.5" stroke-dasharray="3 2" fill="none"/><circle cx="-163" cy="-222" r="3" fill="${gold}"/>`;
+  xyPlane(-13,saddle);
+  // Loft an uninterrupted leather top between the two side skirts.
+  const cushion=g(F,'<path fill="url(#bkLeather)" stroke="'+ink+'" stroke-width="2.4" stroke-linejoin="round"/><path fill="none" stroke="#ffb56b" stroke-width="1.8"/>').children;
+  callbacks.push((s,G,P)=>{
+    const seatP=(x,y,z)=>pt(P([x,y,z]));
+    cushion[0].setAttribute('d','M'+seatP(-178,-226,-13)+'Q'+seatP(-176,-238,-13)+' '+seatP(-135,-232,-13)+'T'+seatP(-73,-228,-13)+'L'+seatP(-68,-225,-13)+'Q'+seatP(-64,-221,0)+' '+seatP(-69,-221,13)+'L'+seatP(-111,-222,13)+'L'+seatP(-169,-224,13)+'Z');
+    cushion[1].setAttribute('d','M'+seatP(-162,-231,-7)+'Q'+seatP(-155,-234,-8)+' '+seatP(-122,-230,-8)+'L'+seatP(-87,-228,-8));
+  });
+  xyPlane(13,saddle);
+  // Two control cables and moving brake levers.
+  function bars(side,par){
+    const H=(x,y,z)=>s=>bikeBarPoint(s,x,y,z*side);
+    cord(par,s=>['M',H(214,-240,0)(s),'L',H(214,-240,118)(s)],11,ink,'#b0bdb1');
+    rod(par,H(214,-240,67),H(214,-240,119),15.3,'Leather',collar(0,7)+collar(91,9),10);
+    const lever=s=>bikeBarPoint(s,244-13*s.brake,-223-7*s.brake,side*107);
+    cord(par,s=>['M',H(214,-240,68)(s),'Q',H(237,-234,63)(s),lever(s)],6,ink,'#f2c06b');
+    rod(par,H(214,-240,59),H(214,-240,69),17,'Gold');
+    plane(par,H(214,-240,120),'<circle r="7.75" fill="url(#bkGold)" stroke="'+ink+'" stroke-width="2"/><circle r="3.4" fill="'+ink+'"/>',(x,y,s)=>[x*Math.cos(s.steer),y,x*Math.sin(s.steer)]);
+  }
+  bars(-1,layers.farBar);
+  bars(1,layers.nearBar);
+  cord(F,s=>['M',bikeBarPoint(s,224,-235,-65),'C',bikeBarPoint(s,266,-200,-60),[215,-170,-20],[142,-182,7],'S',[-117,-203,12],[-149,-124,11]],3.1,ink);
+  cord(F,s=>['M',bikeBarPoint(s,224,-235,65),'C',bikeBarPoint(s,271,-177,49),[139,-222,26],steerP(-64,-140,20-10*s.brake,s)],3,ink);
+  rod(F,[155,-215,0],s=>bikeBarPoint(s,214,-240,0),13,'Chrome',collar(0,13)+collar(84,16));
+  plane(F,s=>bikeBarPoint(s,214,-240,0),'<circle r="10" fill="url(#bkBlue)" stroke="'+ink+'" stroke-width="2"/><use href="#bkBolt"/>');
+  // Fork blades flare to the wheel flanges. The steering axis passes through the axle.
+  const steerP=(x,y,z,s)=>[249+x*Math.cos(s.steer)-z*Math.sin(s.steer),y,x*Math.sin(s.steer)+z*Math.cos(s.steer)];
+  function fork(sign){
+    const a=s=>steerP(-63,-153,sign*21,s),to=s=>steerP(0,0,sign*23,s),joint=s=>steerP(-28,-26,sign*22,s);
+    rod(F,a,joint,11.2,'Blue',enamel+collar(17,4)+collar(23,2));
+    cord(F,s=>['M',joint(s),'Q',steerP(-20,-2,sign*22,s),to(s)],10,ink,'#227179');
+    rod(F,[179,-149,0],a,16,'Gold');
+    plane(F,to,'<circle r="9" fill="'+ink+'"/><use href="#bkBolt"/>');
+  }
+  fork(-1);
+  wheel(true);
+  fork(1);
+  // Brake blocks close transversely under pressure.
+  rod(F,s=>steerP(-63,-153,21,s),s=>steerP(-64,-140,16,s),7.5,'Chrome');
+  plane(F,s=>steerP(-64,-140,20-10*s.brake,s),'<use href="#bkBrake" transform="rotate(-24)"/>',(x,y,s)=>[x*Math.cos(s.steer),y,x*Math.sin(s.steer)]);
+  plane(F,s=>[-147,-121,20-10*s.brake],'<use href="#bkBrake" transform="rotate(40)"/>');
+  // Bullet lamp with turned brass bezel, polished enamel hood, fluted glass.
+  rod(F,[179,-149,0],s=>steerP(-9,-180,0,s),6.8,'Chrome');
+  plane(F,s=>steerP(-4,-184,0,s),`
+    <path d="M-32-1Q-24-25 15-21L18 21Q-27 21 -32-1Z" fill="url(#bkBlue)" stroke="${ink}" stroke-width="3.5"/>
+    <path d="M-26-4Q-16-17 10-17M-24 5Q-18 11 8 12" fill="none" stroke="#86baa7" stroke-width="1.6"/>
+    <path d="M-17 0H5M-13 4H0" stroke="${light}" stroke-width="2.3" fill="none"/>
+    <path d="M5-21V21" stroke="${gold}" stroke-width="2"/><path d="M16-21V21" stroke="url(#bkGold)" stroke-width="9"/>`,(x,y,s)=>[x*Math.cos(s.steer),y,x*Math.sin(s.steer)]);
+  plane(F,s=>steerP(15,-184,0,s),`
+    <circle r="22" fill="url(#bkGold)" stroke="${ink}" stroke-width="3.5"/>
+    <circle r="17.5" fill="url(#bkGlass)" stroke="#c4782a" stroke-width="2.5"/>
+    <path d="M-8-10V10M-1-12V12M6-10V10" stroke="#fffefa" stroke-width="3" fill="none" stroke-linecap="round"/>`,(x,y,s)=>[x*Math.sin(s.steer),y,-x*Math.cos(s.steer)]);
+  // Positive travel runs from the top of the freewheel to the top of the crank.
+  // Every roller is sampled in the same metric as the angular advance of both tooth profiles.
+  rod(F,[-43,19,-40],[-43,19,40],17,'Chrome');
+  rod(F,[-43,19,-19],[-43,19,23],26,'Blue',collar(2,9)+collar(89,9));
+  rod(F,[-249,0,21],[-249,0,32],16,'Gold');
+  const transmission=xyPlane(32,'');
+  function gear(count,r,hub,phase,cog){
+    const group=g(transmission);
+    let outline='';
+    for(let i=0;i<count;i++){
+      for(const [h,d] of [[-.5,-1.6],[-.27,-1.45],[-.13,1.65],[.13,1.65],[.27,-1.45]]){
+        const a=phase+(i+h)*tau/count;
+        outline+=(outline?'L':'M')+pt([(r+d)*Math.cos(a),(r+d)*Math.sin(a)]);
+      }
+    }
+    const inner=r-(cog?5:10);
+    outline+='ZM'+inner+' 0a'+inner+' '+inner+' 0 1 1 -'+(inner*2)+' 0a'+inner+' '+inner+' 0 1 1 '+(inner*2)+' 0Z';
+    let arms='';
+    if(!cog)for(let i=0;i<5;i++)arms+=`<g transform="rotate(${i*72})"><path d="M-11 0C-11-10 -2-20 -11-33Q0-38 11-33C2-18 11-14 11 0Z" fill="${gold}" stroke="${ink}" stroke-width="2.3"/><path d="M1-9Q-3-17 1-25" fill="none" stroke="${light}" stroke-width="2.8"/><circle cy="-35" r="3.3" fill="${ink}"/><circle cy="-35" cx="-.6" r="1.25" fill="${cream}"/></g>`;
+    g(group,`<path d="${outline}" fill="url(#bkGold)" stroke="${ink}" stroke-width="2.4" fill-rule="evenodd" stroke-linejoin="round"/><circle r="${inner+3}" fill="none" stroke="${light}" stroke-width="1.2"/>${arms}<circle r="${cog?10:13}" fill="url(#bkBlue)" stroke="${ink}" stroke-width="2.2"/><use href="#bkBolt"/>`);
+    callbacks.push((s,G)=>tr(group,'translate('+pt(hub)+') rotate('+((cog?G.cog:G.ring)%tau*360/tau)+')'));
+  }
+  gear(48,D.R,bb,D.ringPhase,false);
+  gear(18,D.r,[-249,0],D.cogPhase,true);
+  const links=g(transmission,`<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path stroke="${ink}" stroke-width="5.8"/><path stroke="#65a0a2" stroke-width="2.6"/><path stroke="#f9bb5d" stroke-width="3.2"/><path stroke="${ink}" stroke-width="1.85"/></g>`).firstChild.children;
+  callbacks.push((s,G)=>{
+    let path='',plates='',rollers='';
+    for(let i=0;i<D.links;i++){
+      const p=pt(D.chain(i*D.pitch+G.chain));
+      path+=(i?'L':'M')+p; plates+=(i%2?'L':'M')+p; rollers+='M'+p+'h.01';
+    }
+    links[0].setAttribute('d',path+'Z');links[1].setAttribute('d',path+'Z');
+    links[2].setAttribute('d',plates);links[3].setAttribute('d',rollers);
+  });
+  function pedal(side,par){
+    const i=(1-side)/2;
+    function crank(){
+      const arm=plane(par,[-43,19,side*40],`
+       <path d="M0-10Q47-6 75-7A7.2 7.2 0 0 1 75 7Q47 6 0 10A10 10 0 0 1 0-10Z" fill="url(#bkChrome)" stroke="${ink}" stroke-width="2.6"/>
+       <path d="M13-1L63 0" fill="none" stroke="${ink}" stroke-width="4" stroke-linecap="round"/><use href="#bkBolt"/><use href="#bkBolt" x="75"/>`);
+      const child=g(arm);
+      while(arm.firstChild!==child)child.appendChild(arm.firstChild);
+      callbacks.push((s,G)=>tr(child,'rotate('+(G.pedals[i].a%tau*360/tau)+')'));
+      rod(par,(s,G)=>G.pedals[i].axle,(s,G)=>G.pedals[i].center,8,'Chrome');
+    }
+    if(side>0)crank();
+    const panel=(dz,html)=>plane(par,(s,G)=>{
+      const q=G.pedals[i].center;return[q[0],q[1],q[2]+dz]
+    },html,(x,y,s,G)=>{
+      const a=G.pedals[i].pitch;return [x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a),0]
+    });
+    const detail=`<rect x="-24.5" y="-5.5" width="49" height="11" rx="2.6" fill="url(#bkGold)" stroke="${ink}" stroke-width="2.5"/>
+        <path d="M-19-1.6H-6V2H-19ZM6-1.6H19V2H6Z" fill="${ink}"/><circle r="3.6" fill="url(#bkChrome)" stroke="${ink}" stroke-width="1.5"/>`;
+    panel(-22.5,detail);
+    // The caps project as a convex hull extruded 45 units along the pedal spindle.
+    const surfaces=g(par,`<path fill="#9f5029" stroke="${ink}" stroke-width="2"/><path fill="#225663" stroke="${ink}" stroke-width="2"/><path fill="none" stroke="#77a198" stroke-width="1.6"/>`).children;
+    callbacks.push((s,G,P)=>{
+      const q=G.pedals[i],a=q.pitch,c=Math.cos(a),sn=Math.sin(a),
+        p=(x,y,z)=>P([q.center[0]+x*c-y*sn,q.center[1]+x*sn+y*c,q.center[2]+z]),
+        X=p(24.5,0,0)[2]>p(-24.5,0,0)[2]?24.5:-24.5,
+        Y=p(0,5.5,0)[2]>p(0,-5.5,0)[2]?5.5:-5.5;
+      const box=(x,y,u,v)=>'M'+pt(p(x,y,-22.5))+'L'+pt(p(u,v,-22.5))+'L'+pt(p(u,v,22.5))+'L'+pt(p(x,y,22.5))+'Z';
+      surfaces[0].setAttribute('d',box(X,-5.5,X,5.5));
+      surfaces[1].setAttribute('d',box(-24.5,Y,24.5,Y));
+      let hatch='';
+      for(let j=-20;j<=20;j+=5)hatch+='M'+pt(p(j,Y,-21))+'L'+pt(p(j,Y,21));
+      surfaces[2].setAttribute('d',hatch);
+    });
+    panel(22.5,detail);
+    if(side<0)crank();
+  }
+  pedal(-1,layers.farPedal);
+  pedal(1,layers.nearPedal);
+  return function updateBike(s,G,P){for(const draw of callbacks)draw(s,G,P)};
+}
+// Cap Lumière. All layers are cut-paper paths. Only the moving groups, sea glint and the
+// upper road edge are transformed during a ride. Horizontal tiles share their join.
+function buildCoast(group) {
+  let seed=83197;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),
+    ri=(lo,hi)=>Math.floor(lo+rand()*(hi-lo)),
+    path=(fill,d,o='')=>'<path fill="'+fill+'" d="'+d+'" '+o+'/>',
+    ref=(id,x,y,s=1,r=0)=>'<use href="#co'+id+'" transform="translate('+x+' '+y+') rotate('+r+') scale('+s+')"/>',
+    grad=(id,stops)=>'<linearGradient id="co'+id+'" x2="0" y2="1">'+stops.map(([f,c])=>'<stop offset="'+f+'" stop-color="'+c+'"/>').join('')+'</linearGradient>',
+    strips=(color,n,xa,xb,ya,yb,w1,w2,h)=> {
+      let d='';
+      for(let i=0;i<n;i++){
+        const x=ri(xa,xb), y=ri(ya,yb), w=ri(w1,w2), a=ri(1,h+1);
+        d+='M'+x+' '+y+'l'+w+' '+(-Math.round(a/3))+' -'+Math.round(w*.23)+' '+a+'h-'+Math.round(w*.56)+'z';
+      }
+      return path(color,d);
+    },
+    tile=(id,w,content,n=3)=>'<defs><g id="co'+id+'T">'+content+'</g></defs><g id="co'+id+'">'+Array.from({length:n},(_,i)=>ref(id+'T',w*(i-1),0)).join('')+'</g>';
+  const clouds=`
+    <path fill="#e1efdb" d="M-610 124C-20 94 75 96 113 114Q241 109 290 149Q389 148 454 184L579 202 262 213 -620 209Z"/>
+    <path fill="#fff9db" d="M-617 176Q-500 149-307 164Q-180 96-106 111Q-66 49 24 77Q78 82 133 119C253 110 284 166 318 158Q382 150 424 180L489 189 297 187 368 193 220 195 238 201 -615 200Z"/>
+    <path fill="#fef8df" d="M368 149Q398 140 418 152L490 161 435 159Z M524 208l206 8 -100 2Z"/>
+    <path fill="#b3e1d6" d="M-620 204L194 202 122 212 417 218 225 227 280 231 -622 236Z"/>`;
+  // Umbrella pines cling to the rock. Trunks lean seaward.
+  const pine=`
+    <path fill="#1c5756" d="M0 2Q6-27 -2-40L-22-52 -19-53 -3-46 -14-70 -8-65 1-46 5-57 8-57 5-40 9-32 22-42 24-39 11-27 8 2Z"/>
+    <path fill="#175259" d="M-49-57L-35-62 -39-64 -25-65 -32-70 -46-70Q-44-75 -33-75L-40-78 -22-80Q-15-90 1-83L5-81 14-80 11-78Q35-79 29-69L42-61 17-63 21-59 -8-61 -2-54 -23-56 -32-53Z M-11-45L6-51 4-54 22-56Q29-63 42-55L51-53 42-51 57-46 31-46 23-42 19-45Z"/>
+    <path fill="#578653" d="M-46-70L-34-76 -40-78 -18-80Q-12-89 0-84L8-80 -8-80 -4-76 -23-78 -29-74Z M-48-57L-34-64 -20-66 -32-59Z M13-55L22-57Q25-62 35-58Z"/>`;
+  const house=`
+    <path fill="#e8b956" d="M-26 2V-25L-10-38 6-25V2Z"/>
+    <path fill="#fff3cd" d="M-26 2V-25L-10-38 6-25V-8L-20 0Z"/>
+    <path fill="#71a59b" d="M6-25H44V2H6Z"/>
+    <path fill="#2e5960" d="M-19 1V-15H-10V1M-5-11V-18H0V-11M13-9V-18H21V-9M29-9V-18H37V-9"/>
+    <path fill="#eee5ba" d="M22-30V-46H28V-29Z"/>
+    <path fill="#bd4a2f" d="M-32-22L-10-41H33L49-23H5L-10-37 -27-22Z"/>
+    <path fill="#ef5e32" d="M-10-41H33L42-31H0Z"/>`;
+  const cape=`
+    <!-- Lighthouse: gallery, lantern, bicolour masonry and keeper's house -->
+    <g transform="translate(1360 422)">
+      <path fill="#256365" d="M-2-146V-205H1V-146Z M-14-150V-174H14V-150Z M-21-173L-6-185 -3-190H3L6-185 21-173Z"/>
+      <path fill="#e95332" d="M-20-173L-4-185H4L9-174Z"/><path id="coFlag" fill="#f25532" d="M-1-200Q-19-206 -38-192L-23-193 -29-187 -1-193Z"/>
+      <path fill="#fff0ab" d="M-12-170H-6V-154H-12Z M-3-170H4V-154H-3Z M7-170H11V-154H7Z"/>
+      <path fill="#fff7dc" d="M-27 0L-15-142H15L26 0Z"/>
+      <path fill="#eb4e2c" d="M-18-107L-15-142H15L18-107Z M-24-35L-21-71H21L24-35Z"/>
+      <path fill="#184f60" opacity=".26" d="M6-137L14-142 27 1H10Z M-16-143L16-144V-132L-16-135Z"/>
+      <path fill="#1b5260" d="M-23-151H23V-146H19L14-140H-14L-19-146H-23Z M-5 0V-21Q0-29 5-21V0M-8-81V-93H-2V-81Z M-6-114V-125H-1V-114Z M-9-46V-58H-2V-46Z"/>
+      <path d="M-21-151V-161H21V-151M-17-151V-161M17-151V-161M-7-151V-161M7-151V-161" fill="none" stroke="#1b5260" stroke-width="1.8"/>
+      <path fill="#d8d4ac" d="M-32-5H31V4H-33Z"/>
+    </g>
+    ${ref('pine',1487,408,1.12)}${ref('pine',1567,401,1.62)}${ref('pine',1631,403,.85)}
+    ${ref('house',1421,420,.98)}${ref('house',1462,419,.66)}${ref('pine',1290,434,.65)}
+    <path fill="#67945e" d="M1195 472L1241 449 1248 440 1277 439 1317 416 1340 419 1363 413 1393 416 1433 404 1458 409 1489 395 1528 401 1568 378 1580 382 1617 358 1648 362 1676 343 1750 362 1930 271 1930 576H1351Z"/>
+    <path fill="#abc159" d="M1180 484L1231 452 1257 444 1305 433 1321 419 1389 419 1354 425 1304 445 1384 438 1317 464Z M1425 429L1476 406 1514 404Z M1513 402L1570 379 1588 386Z"/>
+    <path fill="#2c6665" d="M1112 562L1166 520 1212 499 1220 468 1270 459 1286 448 1326 455 1376 430 1420 435 1476 406 1525 411 1570 390 1645 374 1678 399 1722 356 1811 359 1930 303V595L1572 601 1539 579 1382 573Z"/>
+    <path fill="#e8b773" d="M1124 560L1166 520 1198 501 1218 469 1273 454 1289 445 1325 446 1277 474 1244 511 1226 549 1230 526 1254 480 1226 505 1190 541 1200 521Z M1302 514L1328 464 1376 430 1418 434 1364 454 1339 502 1323 513 1335 484Z M1397 496L1426 444 1476 406 1504 410 1463 433 1417 490 1406 496 1418 465Z"/>
+    <path fill="#729486" d="M1262 563L1287 491 1279 492 1288 461 1328 452 1300 495 1282 513 1280 543Z M1336 551L1362 464 1388 448 1372 478Z M1387 554L1439 498 1455 450 1497 413 1472 450 1451 503Z M1487 537L1520 467 1525 436 1572 394 1550 435 1551 459Z"/>
+    <path fill="#1e545b" d="M1221 557L1256 523 1284 536 1302 524 1299 544 1344 504 1373 516 1372 530 1418 509 1444 521 1504 459 1487 505 1547 477 1573 416 1627 382 1669 434 1736 389 1852 384 1930 356V607L1603 596 1547 574 1330 564Z"/>
+    <path fill="#134858" d="M1440 570L1471 548 1498 517 1504 523 1522 513 1548 531 1558 567 1574 549 1590 558 1663 462 1713 486 1722 504 1805 439 1880 462 1930 400 1930 606 1608 598Z"/>
+    <path fill="#8eaa89" d="M1482 554L1499 518 1517 513 1510 519 1506 536Z M1609 503L1628 412 1640 425 1660 413 1646 445Z M1692 422L1723 358 1763 358 1730 373Z M1547 583L1557 558 1577 546 1599 552 1572 551Z"/>
+    <path fill="#369f99"  d="M1117 560L1183 554 1235 558 1303 550 1351 565 1390 564 1449 569 1499 564 1587 578 1521 579 1474 588 1395 574 1289 573Z"/>
+    <path fill="#ecf1cb" d="M1103 564L1232 556 1185 562 1272 564 1255 568 1341 569 1293 572 1138 566Z M1375 576L1443 574 1495 580 1444 580Z M1411 571L1433 563 1429 569 1460 566 1542 582 1499 580 1478 578 1526 587 1472 584Z M1511 592L1553 586 1660 599 1592 598 1637 605Z M1447 600L1493 596 1550 602Z M1274 589L1364 585 1420 590Z"/>
+    <path fill="#1b6269" d="M1366 593L1383 584 1404 584 1428 594Z M1211 578L1222 570 1245 570 1252 575Z M1256 574L1265 568 1279 574Z"/>
+    <path fill="#fdf5c5" d="M1348 593L1388 591 1442 594 1393 597Z M1204 577L1249 574 1287 578 1262 580Z"/>`;
+  const left=`
+    <path fill="#639f8a" d="M-400 281L-10 317 92 407 148 430 221 483 244 482 302 514 374 522 423 539H-400Z"/>
+    <path fill="#498988" d="M-340 340L39 362 74 398 78 438 108 437 173 461 184 498 240 502 283 535H-340Z"/>
+    <path fill="#2b7071" d="M-368 300L-40 350 35 413 64 482 125 465 161 508 195 508 228 542H-371Z"/>
+    <path fill="#95b36f" d="M-50 309L19 352 69 376 96 410 136 427 169 456 126 444 95 425 45 419 4 398 -80 385Z M73 471L109 452 151 469 196 508 161 488Z"/>
+    <path fill="#9dac85" d="M103 421L157 433 220 480 206 490 164 457 159 474Z M69 394L112 445 105 460 89 432 81 464 41 396Z"/>
+    ${ref('pine',11,390,1.13)}${ref('pine',-69,369,1.62)}${ref('pine',102,451,.52)}
+    <path fill="#205b61" d="M-340 339L-240 360 -156 346 -81 383 -57 379 -5 378 19 414 35 465 51 482 54 502 88 502 108 516 126 510 163 531 173 547H-340Z"/>
+    <path fill="#407a70" d="M-227 359L-189 349 -173 370 -149 409 -144 451 -190 389Z M-107 367L-81 410 -76 458 -97 419Z M-39 380L-27 386 -18 443 -26 421 -37 419Z M27 458L79 500 45 499Z M83 508L129 512 157 535 125 524Z"/>
+    <path fill="#1a5058" d="M-340 381L-303 410 -240 414 -200 454 -168 437 -153 480 -110 488 -100 476 -50 506 -18 489 37 523 52 519 87 537 105 554 -340 558Z"/>
+    <path fill="#edbe80" d="M56 391L69 388 76 403 105 429 109 445Z M119 427L149 437 167 456Z M173 451L207 471 191 468Z"/>
+    <path fill="#d7edd0" d="M-340 550L58 545 217 546 182 550 255 552 246 555 11 551ZM216 542L320 540 373 543Z M-260 537L-160 549 -115 544 -33 554 13 549 120 556 87 561 141 565 44 562 -257 559Z"/>
+    <path fill="#175463" d="M41 591L64 573 75 574 93 580 120 590Z M123 587L135 583 147 587Z"/>
+    <path fill="#ffeeae" d="M51 583L65 573 76 575Z M25 590L85 587 153 590 114 593Z M-16 595L23 593 71 596Z"/>`;
+  const ship=`
+    <path stroke="#426f6d" stroke-width="1.8" d="M0 0L3-89"/>
+    <path fill="#fff9db" d="M-2-4L1-85Q-31-44-38-7Z"/>
+    <path fill="#fff2b8" d="M2-4L6-70Q14-37 32-8Z"/>
+    <path fill="#ec713e" d="M-11-57L1-77 0-65 -17-47Z M5-88L20-84 5-81Z"/>
+    <path fill="#255969" d="M-41-3Q-13 2 38-4L26 5H-31Z"/>
+    <path fill="#fffedc" d="M-44 5H41L21 8H-38Z M-36 12H21L-4 15H-17Z M-29 18H-9L-13 20H-26Z"/>`;
+  const sprig=`
+    <path fill="currentColor" d="M-1 5Q-5-9 -24-14 -16-16 -7-10L-13-20 -4-12Q-2-22-8-31 1-26 1-15L9-39 8-15Q15-23 29-24 13-16 8-8L20-11 4 4Z"/>`;
+  const daisy=`
+    <path fill="#f6aa32" d="M0 4Q-8 7 -6 1Q-13-4-5-5Q-9-12-1-10Q4-17 6-9Q14-10 11-4Q17 2 7 2Q8 7 0 4Z"/>
+    <path fill="#fff17b" d="M-10-4Q-9-8-4-6Q-6-13-1-10Q5-16 5-8Q14-10 11-5L2-3Z"/>
+    <circle cx="2" cy="-4" r="3.5" fill="#b55328"/>`;
+  function plantBelt(y,w,h,front){
+    let d='', a='', b='',flowers='',dots='', grass='', foliage='';
+    const base=front?'#073943':'#205e5a', heights=[];
+    const ridge=x=>Math.sin(2*Math.PI*x/w*5)*.13+Math.sin(2*Math.PI*x/w*3)*.17;
+    function edge(x){
+      const a=Math.floor(x/40), t=x/40-a;
+      return Math.round(heights[a]*(1-t)+heights[a+1]*t);
+    }
+    // Overlapping ribbons of windblown leaves
+    for(let k=0;k<3;k++){
+      const r=k===0?0:k===1?.22:.38;
+      let l='M0 '+(y+Math.round(h*r));
+      for(let i=0;i<w;i+=40) {
+        const crest=ridge(i+40), level=i+40===w?y+Math.round(h*r):Math.round(y+(crest+r+rand()*.17)*h);
+        if(!k){if(!i)heights.push(y); heights.push(level)}
+        l+=(front?(i%80?'l-16 -10 21 5 -3 -8 14 10 ':'l-8 -7 15 3 5 3 4 -6 '):'l9 -3 6 4 4 -3 ')+'L'+(i+40)+' '+level;
+      }
+      d+=path((front?['#68934b','#196454',base]:['#93ba53','#55894d',base])[k],l+'V1050H0Z');
+    }
+    for(let i=0;i<(front?45:52);i++){
+      const x=ri(0,w), z=ri(edge(x)-h*.17,edge(x)+h*.08), scale=(ri(5,14)*(front?1.7:.75)/10).toFixed(2),fcolor=(front?['#115250','#196b57','#34825b','#083e41']:['#467d46','#8fb946','#376953','#1f6958'])[ri(0,4)];
+      foliage+='<g color="'+fcolor+'">'+ref('sprig',x,z+Math.round(h*.3),scale,ri(-54,30))+'</g>';
+    }
+    for(let i=0;i<(front?320:175);i++){
+      const x=ri(0,w), z=ri(edge(x)+5,edge(x)+h*.54), m=ri(3,front?18:9);
+      const s='M'+x+' '+z+'l-'+(m*2)+' -'+m+' '+(m*2)+' '+Math.floor(.6*m)+'Z';
+      if(i%5===0) a+=s;
+      else if(i%5===1) b+=s;
+      else grass+=s;
+    }
+    // Golden seaside daisies, sparse clusters and buds
+    for(const [x,z,n] of [[115,0,3],[371,-1,6],[636,6,3],[1228,5,2],[1622,8,3],[1910,-3,7],[2233,4,3]]){
+      for(let j=0;j<n;j++){
+        const u=x+ri(-61,61), v=edge(u)+z+ri(front?-28:-10,front?19:13);
+        if(j<2){dots+='M'+u+' '+v+'l3 19 2 1 -4 -21Z';dots+='M'+u+' '+v+'l-7 -5 8 -2 4 5Z';continue}
+        flowers+='<path fill="none" stroke="'+(front?'#78a842':'#408451')+'" stroke-width="2" d="M'+(u-1)+' '+v+'q13 18 9 43"/>'+ref('daisy',u,v,(ri(5,13)*(front?1.37:.66)/10).toFixed(2),ri(-25,28));
+      }
+    }
+    return d+foliage+path(front?'#5d9542':'#b4c955',a)+path(front?'#377550':'#4a8b45',b)+path(front?'#0e4c48':'#377752',grass)+path('#ffce3d',dots)+flowers;
+  }
+  function contrails(n,x,y,w,h){
+    let d='';
+    for(let j=0;j<n;j++){
+      let a=ri(x,x+w), z=ri(y,y+h), len=ri(52,237), dh=ri(2,9);
+      d+='M'+a+' '+z+'l'+len+' '+(-dh)+' -'+Math.round(.59*len)+' '+dh+'Z';
+    }
+    return path('#e5f3d7',d,'opacity=".5"');
+  }
+  function island(){
+    let d='M0 536';
+    for(let i=40;i<2400;i+=40){
+      const z=Math.round(541-88*Math.pow(Math.sin(Math.PI*i/1200),6)-ri(0,13));
+      d+='L'+i+' '+z+'l22 '+ri(-8,9);
+    }
+    const ridge=d+'L2400 536V545H0Z';
+    return path('#97c8af',ridge,'transform="translate(0 -14)"')+path('#76b8aa',ridge);
+  }
+  function shimmer(){
+    let d='';
+    for(let i=0;i<74;i++){
+      const x=760+ri(-285,291), y=ri(518,646), w=ri(5,72);
+      d+='M'+x+' '+y+'h'+w+'l-6 2H'+(x-6)+'Z';
+    }
+    return path('#ffe89b',d,'opacity=".79"');
+  }
+  function gull(x,y,s,rot,white=false){
+    return '<g transform="translate('+x+' '+y+') rotate('+rot+') scale('+s+')"><path fill="'+(white?'#fff6cd':'#185667')+'" d="M-41-7Q-15-12 1 1Q12-12 40-8Q13-6 3 6L-2 5Q-19-6-41-7Z"/></g>';
+  }
+  const W=2400;
+  const beach=
+     strips('#eac073',130,0,W,682,867,24,175,4)+strips('#ffedaa',77,0,W,688,862,29,301,5)+
+     strips('#e2a960',45,0,W,691,877,8,37,6)+strips('#cc8c49',170,0,W,685,882,5,16,3);
+  const foam=strips('#9be2c7',96,0,W,523,659,17,116,3)+strips('#f9f5c5',58,0,W,536,676,8,56,2)+
+    strips('#399e98',38,0,W,541,660,24,163,3);
+  const coastSky=`
+    <rect x="-400" y="-2" width="2400" height="528" fill="url(#coSky)"/>
+    <g id="coWind">
+      <path fill="#95e4de" opacity=".22" d="M-312-32C36-7 282 95 453 159Q79 35-312-7Z M-312 35Q137 61 458 214Q135 74-312 53Z M2050-27Q1371-76 975 169Q1498-46 2050 12Z M1800-40Q1374-19 1106 127Q1350-8 1800-25Z"/>
+      <path fill="#c6ede0" opacity=".46" d="M104 23Q335 91 487 168Q306 81 104 23Z M1002 182Q1152 91 1384 27Q1150 96 1002 182Z M363 94L465 140 420 117Z M-182 104Q95 126 248 174Q109 128-182 104Z"/>
+    </g>
+    <path fill="#abebd4" opacity=".21" d="M-400 171Q229 172 630 315Q124 226-400 250Z M-400 66Q-60 84 403 219Q-116 90 -400 135Z M2050 50Q1419 200 970 343Q1621 165 2050 150Z"/>
+    <circle cx="760" cy="347" r="400" fill="url(#coHalo)"/>
+    <circle cx="760" cy="347" r="292" fill="none" stroke="#fff1b2" stroke-opacity=".83" stroke-width="1.6"/>
+    <circle cx="760" cy="347" r="282" fill="url(#coSun)"/>
+    <path fill="#fff9da" opacity=".65" d="M480 363L586 360 550 363 715 365 538 369Z M849 386L1038 377 976 384 1008 385Z M533 443L891 444 708 449Z M478 398L562 395 522 401Z"/>
+    <g id="coClouds">
+      ${ref('cloud',67,130,.77)}${ref('cloud',-290,99,1.07)}${ref('cloud',-491,62,1.46)}
+      <g transform="translate(1708 7) scale(-1.04 1.04)">${ref('cloud',0,0)}</g>
+      <g transform="translate(1903 72) scale(-1.10 1.10)">${ref('cloud',0,0)}</g>
+      ${contrails(10,-70,195,442,128)}${contrails(9,921,246,629,87)}
+      <path fill="#fdf6d9" d="M-352 316Q-81 302 109 359Q144 347 193 372L381 389 256 391 551 407 319 412 348 422 -316 435Z M2000 202Q1787 206 1686 345Q1575 315 1548 354Q1454 337 1428 366L1245 385 1368 388 1182 401 1607 420 1998 413Z"/>
+      <path fill="#f9f4cd" d="M65 424L306 426 251 431Z M420 439L613 440 521 444Z M1011 421L1421 419 1251 428Z M854 343L1111 334 968 345Z"/>
+    </g>
+    <g id="coGulls">
+      ${gull(1081,150,.81,-13)}${gull(1146,196,.49,5)}${gull(1052,204,.39,-19)}
+      ${gull(331,331,.54,13)}${gull(412,366,.34,-13)}${gull(282,360,.32,-12)}
+    </g>
+    ${tile('Isles',W,island())}
+    <rect x="-400" y="518" width="2400" height="236" fill="url(#coSea)"/>
+    ${strips('#b0e5c6',49,-340,1890,518,541,25,221,2)}
+    ${shimmer()}`;
+  group.innerHTML=`<defs>
+    ${grad('Sky',[[0,'#075577'],[.22,'#078ca1'],[.48,'#2ab1bc'],[.72,'#83d6c9'],[1,'#fff2bd']])}
+    <radialGradient id="coHalo"><stop offset=".7" stop-color="#fff2c1" stop-opacity=".3"/><stop offset="1" stop-color="#fff2c1" stop-opacity="0"/></radialGradient>
+    ${grad('Sun',[[0,'#fff7ca'],[.57,'#ffebb0'],[1,'#ffd275']])}
+    ${grad('Sea',[[0,'#3299a0'],[.29,'#19b4b2'],[.71,'#087f8a'],[1,'#0b5d75']])}
+    ${grad('Sand',[[0,'#ebac55'],[.15,'#f6cf84'],[.52,'#f9dc95'],[1,'#e2aa61']])}
+    <g id="copine">${pine}</g><g id="cohouse">${house}</g><g id="coship">${ship}</g>
+    <g id="cocloud">${clouds}</g><g id="cosprig">${sprig}</g><g id="codaisy">${daisy}</g>
+    <clipPath id="coRoadClip"><path id="coBank"/></clipPath>
+  </defs>
+  <g id="highSky">
+    <defs><linearGradient id="upper" x2="0" y2="1"><stop stop-color="#043653"/><stop offset="1" stop-color="#075577"/></linearGradient></defs>
+    <rect x="-400" y="-200" width="2400" height="787" fill="url(#upper)"/>
+    <path d="M-300 0 Q320 307 743 450 Q392 368 -300 52M1900 120 Q1445 368 812 518 Q1538 324 1900 200" fill="#3ab2bf" opacity=".22"/>
+    <path fill="#d6fbef" opacity=".34" d="M16 209Q331 389 682 449Q357 402 16 209 M1073 442Q1444 331 1620 192Q1455 334 1073 442"/>
+    <g fill="#ffe59b" opacity=".83">
+      <path d="M252 117l4 21 14 4 -14 4 -4 23 -3-23 -17-4 17-4ZM1181 376l3 13 10 3 -10 3 -3 13 -3-13 -10-3 10-3Z"/>
+      <circle cx="1244" cy="342" r="3"/><circle cx="346" cy="185" r="3"/><circle cx="387" cy="249" r="2"/><circle cx="1354" cy="280" r="4"/>
+    </g>
+    <g fill="#aedfd4" opacity=".92">
+      <path d="M209 499Q277 481 339 530Q374 503 455 506Q374 513 342 543Q297 502 209 499 M365 452Q404 448 435 475Q469 457 526 460Q460 465 435 484Q408 458 365 452"/>
+    </g>
+   </g>
+  ${coastSky}
+  ${tile('Foam',W,foam)}
+  <g id="coLeft">${left}</g><g id="coRight">${cape}</g>
+  <g id="coBoats">${ref('ship',270,591,1.1,-3)}${ref('ship',367,550,.45,5)}</g>
+
+  ${tile('Grass',W,plantBelt(650,W,53,false))}
+  <g clip-path="url(#coRoadClip)">
+    <rect x="-400" y="504" width="2400" height="508" fill="url(#coSand)"/>
+    <use href="#coBank" stroke="#e8ab5a" fill="none" stroke-width="19"/>
+    ${tile('Beach',W,beach)}
+  </g>
+  <g id="coFringeContainer">${tile('Fringe',W,plantBelt(854,W,108,true))}</g>
+  `;
+  const get=id=>group.querySelector('#co'+id), bank=get('Bank'),flag=get('Flag'),
+    mover=id=>{const g=get(id);if(id==='Fringe'||id==='Grass'||id==='Beach')g.style.willChange='transform';return (x,y=0)=>g.setAttribute('transform','translate('+x.toFixed(2)+' '+y.toFixed(2)+')')},
+    tiled=(id,k)=>{const shift=mover(id);return (d,z=0)=>shift(-380-((d*k)%W+W)%W,z)},
+    land=tiled('Isles',.009), sea=tiled('Foam',.076), herbs=tiled('Grass',.47),
+    sand=tiled('Beach',1), near=tiled('Fringe',1.28), sail=mover('Boats'),
+    wings=group.querySelectorAll('#coGulls path'),wind=mover('Wind'),
+    cloud=mover('Clouds'),gulls=mover('Gulls'),leftShift=mover('Left'),rightShift=mover('Right');
+  return function update(distance,time,steer=0,roadY,bankOffset=0) {
+    const drift=Math.atan(distance*.000084)*19+steer*16;
+    const gust=Math.sin(time*4), tip=Math.sin(time*4-1.25);
+    flag.setAttribute('d','M-1 -201Q-17 '+(-205+gust*5)+' -42 '+(-198+tip*6)+'l14 4 -6 6Q-17 '+(-194+gust*6)+' -1 -191Z');
+    leftShift(-drift*1.4);rightShift(-drift);sail(-drift*1.5,Math.sin(time*1.4)*2);
+    cloud(-drift*.28+Math.sin(time*.035)*29);
+    wind(72*Math.sin(time*.13),4*Math.sin(time*.22));
+    gulls(-drift*.41+Math.sin(time*.22)*39,Math.sin(time*.72)*7);
+    for(let i=0;i<wings.length;i++){
+      const yaw=time*(1.8+i*.22)+i*5;
+      const tip=Math.round(-8+Math.sin(yaw*2.8)*17*Math.pow(Math.sin(yaw*.26),8));
+      const elbow=Math.round(-12+.36*(tip+8));
+      wings[i].setAttribute('d','M-41 '+tip+'Q-15 '+elbow+' 1 1Q12 '+elbow+' 40 '+tip+'Q13 '+(elbow+6)+' 3 6L-2 5Q-19 '+(elbow+6)+' -41 '+tip+'Z');
+    }
+    land(distance);sea(distance+Math.sin(time*.7)*219);herbs(distance,bankOffset);sand(distance,bankOffset*.45);near(distance);
+    let d='';
+    for(let x=-300;x<=1910;x+=44){
+      const y=(roadY?roadY(x):740)-61;
+      d+=(x===-300?'M':'L')+x+' '+y.toFixed(1);
+    }
+    bank.setAttribute('d',d+'V1011H-300Z');
+  }
+}
+/* Muscular hydrostat approximation. A constrained cubic spine joins a distal
+   contact patch. All sampled sections carry an explicit ventral normal. */
+const roles=['右把 · 转向','左把 · 转向','右蹬 · 施力','左蹬 · 施力','右侧 · 承重','左侧 · 承重','制动 · 示意','侧向 · 配平'];
+function torso(s) {
+ const wave=sin(s.time*2.53), drive=clamp(s.omega*.19);
+ return [-92+s.surge*.63+s.v*1.45+sin(2*s.crank)*drive*2,-287+s.heave*.63+wave*1.9+s.v*.65, s.sway];
+}
+function resample(arr,n){
+ const l=arcLength(arr),pts=[arr[0]];
+ let i=1,t=0;
+ for(let j=1;j<n;j++){
+  let wanted=l*j/n, d=dist(arr[i-1],arr[i]);
+  while(i<arr.length-1 && t+d<wanted){i++;t+=d;d=dist(arr[i-1],arr[i]);}
+  pts.push(mix(arr[i-1],arr[i],(wanted-t)/(d||1)));
+ }
+ pts.push(arr.at(-1));
+ return pts;
+}
+function spine(s,g,id,B) {
+ const side=id%2?-1:1, k=id>>1, a=s.crank, t=s.time, w=min(s.v/9,1);
+ const root=V(B,[[55,-8,side*41],[4,5,side*60],[-52,2,side*38],[-62,-44,side*74]][k]);
+ const guide=[root], e=s.effort, control=[];
+ let points, radius, n, joint, target, normal, axis, patch, reach=0;
+ const stroke=cos(a+(side<0?PI:0)), force=clamp(stroke*1.4+.15)*e;
+ if(k===1) {
+  // Approach from outside the platform. The roll axis of the terminal
+  // segment is parallel to the pedal spindle, even during inversion.
+  const ped=g.pedals[id-2], F=ped.center, p=ped.pitch;
+  normal=[-sin(p),cos(p),0]; axis=[0,0,-side];
+  const contactAt=z=>V(sub(F,mul(normal,5.5)),[0,0,z*side]);
+  const heel=sub(contactAt(57),mul(normal,13)), A=V(heel,[5,-40,9*side]);
+  const lag=sin(ped.a-.32)*9*w, twitch=sin(t*2+side)*2;
+  function bow(d){
+   const b=[root[0]+59+d*.33+twitch,root[1]+82,side*119],
+    c=V(A,[d*.9+32+lag,-67,side*3]);
+   let length=0,prev=root;
+   for(let j=1;j<=8;j++) {const q=cubic(root,b,c,A,j/8);length+=dist(q,prev);prev=q;}
+   return {b,c,length};
+  }
+  let left=3,right=210;
+  // Elastic length target yields slightly to load; solve the transverse
+  // bow monotonically instead of switching knee branches at dead centres.
+  const goal=284+.22*(dist(root,A)-231)-14*force;
+  for(let j=0;j<10;j++){
+   let m=(left+right)*.5;
+   if(bow(m).length>goal)right=m;else left=m;
+  }
+  const h=bow((left+right)/2);
+  curve(guide,h.b,h.c,A,24);
+  const E=sub(contactAt(31),mul(normal,11));
+  curve(guide,sub(A,mul(unit(sub(h.c,A)),21)),V(E,[0,0,side*24]),E,10);
+  points=resample(guide,34);joint=34;
+  for(let j=1;j<=8;j++){
+   const z=31-6*j, r=10-j*.54;
+   points.push(sub(contactAt(z),mul(normal,r+1)));
+  }
+  radius=i=>i>=joint?10-(i-joint)*.54:10+(14+1.3*force)*(1-i/joint)**.74+3*sin(PI*i/joint)**2;
+  target=contactAt(-17);patch=36; control.push(h.b,h.c,A,E);
+ } else if(k===0||k===2) {
+  const hand=k===0, F=hand?bikeGrip(s,side):[side>0?-235:-294,-196,side*48],
+        turn=hand?s.steer:0, base=hand?8:6, dir=hand?1:-1,
+        u=[cos(turn),0,sin(turn)], v=[0,1,0], z=[-sin(turn),0,cos(turn)];
+  // Tapering spiral around the actual cylindrical handle or support.
+  const phi0=-PI/2, arc=hand?4.06:3.9, rad=j=>10-5.8*j/14,
+   phi=j=>phi0+dir*arc*j/14, outward=j=>V(mul(u,cos(phi(j))),mul(v,sin(phi(j)))),
+   at=j=>V(F,mul(z,side*(j-6)*1.25)), grasp=j=>V(at(j),mul(outward(j),base+rad(j)+1));
+  const tip=grasp(0);
+  const lift=hand?14*s.brake+side*10*s.turn:6*sin(a-.3)*side;
+  if(hand){
+   const high=side<0;
+   const m=[94+s.surge*.4+(high?4:-5), (high?-317:-232)-lift+5*sin(a-.6)*e, side*94+s.sway*.5];
+   const b=V(root,[60,high?-30:5,side*28]), c=V(m,[-56,high?-27:-2,0]);
+   curve(guide,b,c,m,14);
+   curve(guide,V(m,[50,high?24:2,0]),sub(tip,mul(u,53)),tip,14);
+   control.push(b,c,m);
+  }else{
+   const b=V(root,[-44,side===1?15:-18,side*50]), c=V(tip,[45,side===1?-3:-26+lift,side*2]);
+   curve(guide,b,c,tip,18);control.push(b,c);
+  }
+  joint=hand?28:19;points=resample(guide,joint);
+  for(let j=1;j<=14;j++) points.push(grasp(j));
+  radius=i=>i>=joint?rad(i-joint):10+(hand?12:13)*(1-i/joint)**.86+1.6*sin(PI*i/joint);
+  normal=mul(outward(14),-1);target=V(at(14),mul(outward(14),base));
+  patch=joint;
+  axis=unit(sub(grasp(14),grasp(13)));
+  normal.at=j=>mul(outward(j-joint),-1);
+ } else {
+  // A signal arm lifts away from the wheel under braking. Its partner
+  // opens laterally into turns and trails in the relative wind.
+  const signal=side===1, cmd=signal?s.signal:s.curl, flutter=s.flutter+side;
+  const wind=sin(flutter)*9, wave=sin(flutter-.66)*12;
+  let C,r,ang,rot,b,c;
+  if(signal){
+   C=[-316-28*w+wind+cmd*17,-386-51*cmd+wave,88+28*s.curl];
+   ang=1.13;rot=5.52-1.63*cmd;r=64;
+   b=V(root,[-80,-26+wind,44]);
+  }else{
+   C=[-447-28*w+wind+12*cmd,-207+wave-22*cmd**2,-76-80*abs(cmd)];
+   ang=-.72;rot=-5.61+.5*cmd;r=47;
+   b=V(root,[-116,-11+wind,-57-32*cmd]);
+  }
+  const spiral=q=>{
+   const a=ang+rot*q+.20*sin(flutter-.6+q*2)*q;
+   const d=r*(1-q*.74);
+   return V(C,[cos(a)*d,sin(a)*d,side*26*q+11*q*sin(flutter-q)]);
+  };
+  const m=spiral(0);
+  c=sub(m,mul(unit(sub(spiral(.01),m)),55));
+  curve(guide,b,c,m,22);
+  for(let i=1;i<=30;i++)guide.push(spiral(i/30));
+  n=48;points=resample(guide,n);joint=n;patch=n+1;
+  target=spiral(1);control.push(b,c,C);
+  radius=i=>2.1+18*(1-i/n)**.80+2*sin(i*PI/n);
+ }
+ n=points.length-1;
+ const tangent=[],radii=[],belly=[], cups=[];
+ let curveMax=0,length=0;
+ for(let i=0;i<=n;i++){
+   tangent.push(unit(sub(points[min(i+1,n)],points[max(0,i-1)])));
+   radii.push(radius(i));
+   if(i)length+=dist(points[i-1],points[i]);
+   if(i>0&&i<n){
+    const a=sub(points[i],points[i-1]),b=sub(points[i+1],points[i]);
+    curveMax=max(curveMax,len(sub(unit(a),unit(b)))*2/(len(a)+len(b)));
+   }
+ }
+ // Parallel transport from the constrained terminal patch toward the
+ // web. Twist incurs a gradual phase lag and tends to face the viewer.
+ 
+ for(let i=n;i>=0;i--){
+  const T=tangent[i];
+  let v=i===n?[0,1,side*.6]:belly[i+1];
+  if(i<patch){
+    v=unit(sub(v,mul(T,dot(v,T))));
+    if(len(v)<.8)v=[0,0,side];
+    let pref=unit(cross([0,0,1],T));
+    if(k===2||k===3||k===1)pref=mul(pref,-1);
+    const twist=(side>0?.61:.12)+.51*sin(i/n*5-t*1.9+id)+.18*sin(a-i/n*4);
+    let toward=unit(V(mul(pref,cos(twist)),[0,0,side*sin(twist)]));
+    toward=unit(sub(toward,mul(T,dot(toward,T))));
+    // Contact pitch is unwrapped. A soft region between wrist and
+    // elbow absorbs roll, without changing tangency to the spindle.
+    if(k===1){
+      const yRef=unit(sub([0,1,0],mul(T,T[1])));
+      const neutral=unit(V(mul([0,0,side],.4),pref));
+      const roll=g.pedals[id-2].pitch, q=sm((i-23)/11);
+      const ref=unit(sub(neutral,mul(T,dot(T,neutral))));
+      const baseDir=unit(mix(ref,yRef,sm((i-26)/8)));
+      v=rotateAround(baseDir,T,-side*q*roll);
+    }else{
+      v=unit(mix(v,toward,sm((patch-i)/10)*.48));
+    }
+  }else v=k===1?normal:normal.at(i);
+  belly[i]=v;
+ }
+ for(let i=1;i<=n;i++){
+
+   if((i%2===0&&i<n-1)||i===n){
+     const p=V(points[i],mul(belly[i],radii[i]+1));
+     cups.push({p,i,r:radii[i]*.38,v:belly[i]});
+   }
+ }
+ const last=cups.at(-1), actual=patch>n?points[n]:last.p;
+ const err=dist(actual,target), rotErr=normal?len(cross(last.v,normal)):0;
+ const dir=k===1?unit(sub(actual,cups.at(-2).p)):tangent[n];
+ let orientation=axis?atan2(len(cross(axis,dir)),dot(axis,dir)):0;
+ if(k===1){
+   const pitch=g.pedals[id-2].pitch, measured=unit(sub(actual,points[n])), intended=[-sin(pitch),cos(pitch),0];
+   orientation=max(orientation,atan2(len(cross(intended,measured)),dot(intended,measured)));
+ }
+ return {id,k,side,root,points,radii,tangent,belly,cups,target,actual,err,rotErr,orientation,control,joint,patch,curveMax,length,force,
+ stretch:length/[342,360,426,426,185,251,390,482][id]};
+}
+function solve(s,g) {
+ const B=torso(s), arms=roles.map((_,i)=>spine(s,g,i,B));
+ let com=V(B,[-10,-78,0]), total=1;
+ for(let arm of arms) for(let i=0;i<arm.points.length;i++){
+   const w=.0018*(arm.radii[i]/15)**2;
+   com=V(com,mul(arm.points[i],w));total+=w;
+ }
+ return {B,arms,com:mul(com,1/total)};
+}
+/*
+  Clearance monitor in the bicycle's own three-dimensional frame. An arm
+  is a chain of short tapered capsules. The broad phase uses bounding
+  boxes. Narrow phase interpolates both cross sections at the closest
+  spine points. Wheel + spoke and sprocket exclusion volumes are finite
+  cylinders, platforms are oriented boxes, sampled with the same densely
+  spaced arm spheres. Designed contacts are measured too. Suction lips,
+  one unit beyond the skin, may touch their targets.
+*/
+function collisions(s,g,body,trace){
+  let clearance=Infinity, name='', freeClearance=Infinity, freeName='';
+  const areas=[], contact=['把手','把手','右踏板','左踏板','承重握杆','承重握杆'];
+  function witness(d,id,other,k){
+    if(d<clearance){clearance=d;name='#'+(id+1)+' / '+other;}
+    // Keep deliberate distal grips in the global alarm but exclude
+    // them from the secondary gauge of unoccupied space.
+    const distal=(other===contact[id] || ((id===2||id===3)&&other==='脚轴')) && k>=body.arms[id].joint-2;
+    if(d<freeClearance && !distal){
+      freeClearance=d;freeName='#'+(id+1)+' / '+other;
+    }
+    if(trace)trace(d,id,other,k);
+  }
+  function capsule(a,b,r,name){
+    areas.push({a,b,r,name});
+  }
+  function disc(x,y,z,r,h,angle,name){
+    const a=[x,y,z], normal=[-sin(angle),0,cos(angle)];
+    areas.push({a,b:a,r,h,normal,name});
+  }
+  disc(-249,0,0,150,9,0,'后轮');
+  disc(249,0,0,150,9,s.steer,'前轮');
+  disc(-43,19,32,Drive.R+2.9,3,0,'牙盘');
+  disc(-249,0,32,Drive.r+2.9,3,0,'飞轮');
+  const span=sqrt(206**2+19**2-(Drive.R-Drive.r)**2);
+  const wrap=Drive.R*(PI+2*Math.asin((Drive.R-Drive.r)/hypot(206,19)));
+  for(const start of [0,span+wrap]){
+    capsule(Drive.chain(start),Drive.chain(start+span),2.9,'链条');
+  }
+  const hub=[-43,19,0], stem=[-108,-172,0];
+  capsule([-125,-225,0],hub,7.5,'座管');
+  capsule(stem,[170,-180,0],7,'上管');
+  capsule(hub,[183,-144,0],9,'下管');
+  capsule([156,-217,0],[186,-132,0],11,'头管');
+  capsule([155,-215,0],bikeBarPoint(s,214,-240,0),7,'把立');
+  capsule(bikeBarPoint(s,214,-240,-119),bikeBarPoint(s,214,-240,119),8,'把手');
+  
+  for(const side of [1,-1]){
+    const gx=side>0?-235:-294;
+    capsule([gx,-196,side*26],[gx,-196,side*67],6,'承重握杆');
+    const p=g.pedals[(1-side)/2], a=[-249,0,side*21];
+    capsule([-168,-224,side*12],[-79,-224,side*12],11,'鞍座');
+    capsule(a,hub,4.5,'后下叉');
+    capsule(a,stem,4.5,'后上叉');
+    capsule([-308,-189,31*side],[-99,-186,side*5],2.7,'后架');
+    capsule([186,-133,10*side],[249-23*side*sin(s.steer),0,23*side*cos(s.steer)],6,'前叉');
+    capsule([-43,19,40*side],p.axle,10,'曲柄');
+    capsule(p.axle,p.center,4,'脚轴');
+    const axis=[cos(p.pitch),sin(p.pitch),0];
+    areas.push({a:sub(p.center,mul(axis,24.5)),b:V(p.center,mul(axis,24.5)),r:5.5,
+                center:p.center,axis,depth:22.5,name:side>0?'右踏板':'左踏板'});
+  }
+  function checkPair(a,b,ra,rb,A,B,rA,rB){
+    const u=sub(b,a), v=sub(B,A), w=sub(a,A);
+    const uu=dot(u,u), vv=dot(v,v), uv=dot(u,v), uw=dot(u,w), vw=dot(v,w);
+    const det=uu*vv-uv*uv;
+    let p=det>1e-8?clamp((uv*vw-uw*vv)/det):0;
+    const q=clamp((p*uv+vw)/vv);
+    p=clamp((q*uv-uw)/uu);
+    return len(V(w,sub(mul(u,p),mul(v,q))))-lerp(ra,rb,p)-lerp(rA,rB,q);
+  }
+  // Axis-aligned broad phase, in bicycle frame. Use positive clearance
+  // as extra padding until the nearest separation has been found.
+  function bounds(pts,rs){
+    const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+    for(let j=0;j<pts.length;j++) for(let d=0;d<3;d++){
+      lo[d]=min(lo[d],pts[j][d]-rs[j]);
+      hi[d]=max(hi[d],pts[j][d]+rs[j]);
+    }
+    return {lo,hi};
+  }
+  function near(m,box,pad){
+    return m[0]+pad>=box.lo[0]&&m[0]-pad<=box.hi[0]&&
+           m[1]+pad>=box.lo[1]&&m[1]-pad<=box.hi[1]&&
+           m[2]+pad>=box.lo[2]&&m[2]-pad<=box.hi[2];
+  }
+  const arms=body.arms, boxes=arms.map(a=>bounds(a.points,a.radii));
+  for(const c of areas){
+    const r=c.axis ? c.depth : c.normal ? c.r+c.h : c.r;
+    c.box=bounds([c.a,c.b],[r,r]);
+  }
+  for(let id=0;id<arms.length;id++){
+    const {points,radii}=arms[id];
+    for(let k=0;k<points.length;k++){
+      const a=points[k], ra=radii[k], b=points[k+1], rb=radii[k+1];
+      const m=b?mix(a,b,.5):a, extent=b ? .5*dist(a,b)+max(ra,rb) : ra;
+      const halo=extent+max(0,freeClearance);
+      for(const c of areas){
+        if(!near(m,c.box,halo))continue;
+        if(c.normal){
+          const x=a[0]-c.a[0], y=a[1]-c.a[1], z=a[2]-c.a[2];
+          const off=x*c.normal[0]+z*c.normal[2], u=abs(off)-c.h;
+          if(u>=ra+freeClearance)continue;
+          const v=sqrt(max(0,x*x+y*y+z*z-off*off))-c.r;
+          witness(hypot(max(u,0),max(v,0))+min(0,max(u,v))-ra,id,c.name,k);
+        }else if(c.axis){
+          const z=abs(a[2]-c.center[2])-c.depth;
+          if(z>=ra+freeClearance)continue;
+          const x=a[0]-c.center[0],y=a[1]-c.center[1];
+          const u=abs(x*c.axis[0]+y*c.axis[1])-24.5, v=abs(y*c.axis[0]-x*c.axis[1])-c.r;
+          witness(hypot(max(u,0),max(v,0),max(z,0))+min(0,max(u,v,z))-ra,id,c.name,k);
+        }else if(b){
+          witness(checkPair(a,b,ra,rb,c.a,c.b,c.r,c.r),id,c.name,k);
+        }
+      }
+      if(!b) continue;
+      for(let j=id+1;j<arms.length;j++){
+        if(!near(m,boxes[j],halo))continue;
+        const q=arms[j], pts=q.points, rs=q.radii;
+        for(let h=1;h<pts.length;h++){
+          const A=pts[h-1], B=pts[h], pad=halo+max(rs[h-1],rs[h]);
+          if(m[2]+pad<min(A[2],B[2])||m[2]-pad>max(A[2],B[2])||
+             m[1]+pad<min(A[1],B[1])||m[1]-pad>max(A[1],B[1])||
+             m[0]+pad<min(A[0],B[0])||m[0]-pad>max(A[0],B[0]))continue;
+          witness(checkPair(a,b,ra,rb,A,B,rs[h-1],rs[h]),id,'#'+(j+1),k);
+        }
+      }
+    }
+  }
+  return {freeClearance,freeName,clearance,penalty:max(0,-clearance),name,areas};
+}
+// Project soft tubes using the local screen normal. Multiple offset strips
+// give a continuous rim, penumbra and lit back without SVG blur filters.
+function smoothPath(pts,first='M'){
+ let d=first+xy(pts[0]);
+ for(let j=1;j<pts.length-1;j++) {
+   const q=pts[j],r=pts[j+1];
+   d+='Q'+xy(q)+' '+f((q[0]+r[0])*.5)+','+f((q[1]+r[1])*.5);
+ }
+ return d+'L'+xy(pts.at(-1));
+}
+function oval(c,rx,ry,a){
+ const x=f(c[0]-rx*cos(a)), y=f(c[1]-rx*sin(a)), v=f(c[0]+rx*cos(a)),w=f(c[1]+rx*sin(a));
+ if((x===v&&y===w)||ry<.12)return '';
+ const arc='A'+f(rx)+','+f(ry)+' '+f(a*D)+' 0 1 ';
+ return 'M'+x+' '+y+arc+v+' '+w+arc+x+' '+y+'Z';
+}
+function skin(parent,id){
+ const near=id%2===0;
+ const colors=near?['#942135','#d82a27','#f84a23','#ff6727','#ffac4c','#ffe28c','#c63627','#ff9e61','#ffebae','#ba4437']:
+ ['#661e34','#991e32','#ca2c2b','#e7472a','#ff7940','#ffbc62','#a52433','#f57453','#ffbe80','#9d2935'];
+ let strokes=colors.map((fill,i)=>svg(parent,'path',{fill,...(i===0||i===8?{stroke:near?'#78192a':'#601c31','stroke-linejoin':'round'}:{})}));
+ return (arm,P)=>{
+  const {points,radii,belly,cups,tangent}=arm, q=points.map(P),N=q.length-1, scale=P.scale;
+  let lit=[],edge=[],backs=[],dorsal=[],top=[],tips=[],spots='',light='',u='',v='',hole='';
+  for(let i=0;i<=N;i++){
+   const p=q[i], t=P.vector(tangent[i]), vent=P.vector(belly[i]);
+   const d=hypot(t[0],t[1])||1;
+   const r=radii[i]*scale;
+   const dx=-t[1]/d,dy=t[0]/d;
+   // Curvature limiter on the projected inner bend.
+   let l=1,h=1;
+   if(i>0&&i<N){
+     const a=q[i-1], b=q[i+1], ax=p[0]-a[0],ay=p[1]-a[1],bx=b[0]-p[0],by=b[1]-p[1];
+     const bend=2*(ax*by-ay*bx)/((hypot(ax,ay)*hypot(bx,by)*hypot(ax+bx,ay+by))||1);
+     if(bend*r>1)h=1/(bend*r);if(bend*r< -1)l=-1/(bend*r);
+   }
+   const shift=m=>[p[0]+r*dx*m*(m>0?h:l),p[1]+r*dy*m*(m>0?h:l)];
+   const b=dx*vent[0]+dy*vent[1], sun=(dx*.54-dy*.84)*.98, fade=sin(i/N*PI)**.38;
+   edge.push([shift(-1),shift(1)]);
+   backs.push([shift(-.82+.17*sun),shift(.82+.17*sun)]);
+   dorsal.push([shift(-.62+.34*sun),shift(.62+.34*sun)]);
+   top.push([shift(-.32+.53*sun),shift(.32+.53*sun)]);
+   lit.push([shift(.65*sun-.113*fade),shift(.65*sun+.113*fade)]);
+   tips.push([shift(b*.79-.18*clamp(vent[2]+.36)),shift(b*.79+.18*clamp(vent[2]+.36))]);
+   if(i%3===1 && i<arm.joint*.82){
+    const c=shift(-b*.47+.16*cos(i));
+    spots+=oval(c,r*(.09+.05*cos(i)),r*.082,atan2(t[1],t[0]));
+   }
+   if(i%10===5 && i<arm.joint)light+=oval(shift(sun*.74),r*.28,r*.072,atan2(t[1],t[0]));
+  }
+  function band(A){ if(A===edge||A===lit)return smoothPath(A.map(p=>p[0]))+smoothPath(A.map(p=>p[1]).reverse(),'L')+'Z'; let d='M';
+   for(let i=0;i<=N;i++)d+=xy(A[i][0])+' ';
+   for(let i=N;i>=0;i--)d+=xy(A[i][1])+' ';
+   return d+'Z'; }
+  for(const cup of cups) {
+   const n=P.vector(cup.v), i=cup.i, c=P(cup.p);
+   const a=atan2(-n[0],n[1]), vis=clamp((n[2]+.38)/.39);
+   if(vis===0)continue;
+   const r=cup.r*scale*vis,b=r*(.36+.59*max(n[2],0));
+   const C=[c[0]-n[0]*r*.44,c[1]-n[1]*r*.44];
+   u+=oval(C,r*1.17,b*1.31,a);
+   v+=oval(c,r,b,a);
+   hole+=oval(c,r*.52,b*.58,a);
+  }
+  const dr=[band(edge),band(backs),band(dorsal),band(top),band(lit),light,spots,band(tips)+u,v,hole];
+  dr.forEach((d,i)=>path(strokes[i],d));
+  attr(strokes[0],'stroke-width',3.15*scale);
+  attr(strokes[8],'stroke-width',.84*scale);
+ };
+}
+function rider(web,face,neck){
+ const defs=svg(web,'defs',{},`
+ <radialGradient id="mantle" cx=".66" cy=".2" r=".84"><stop stop-color="#ff9e39"/><stop offset=".34" stop-color="#ff6829"/><stop offset=".63" stop-color="#fa4021"/><stop offset=".85" stop-color="#d62624"/><stop offset="1" stop-color="#982036"/></radialGradient>
+ <linearGradient id="webbing" x2=".1" y2="1"><stop stop-color="#a41d2b"/><stop offset=".47" stop-color="#f8481f"/><stop offset="1" stop-color="#b01c33"/></linearGradient>
+ <linearGradient id="gold" x1=".24" x2=".68" y2="1"><stop stop-color="#fff4ab"/><stop offset=".26" stop-color="#ffbf38"/><stop offset=".5" stop-color="#f48121"/><stop offset=".8" stop-color="#ac421e"/><stop offset="1" stop-color="#ffd458"/></linearGradient>
+ <linearGradient id="silk" x1=".1" x2=".16" y2="1"><stop stop-color="#0e8990"/><stop offset=".44" stop-color="#086370"/><stop offset="1" stop-color="#072c48"/></linearGradient>
+ <linearGradient id="lens" x1="0" y1="0" x2=".5" y2="1"><stop stop-color="#397b82"/><stop offset=".41" stop-color="#204357"/><stop offset=".88" stop-color="#13273f"/><stop offset="1" stop-color="#448e90"/></linearGradient>
+ <linearGradient id="ivory" x2="0" y2="1"><stop stop-color="#e09757"/><stop offset=".26" stop-color="#fff7d5"/><stop offset=".7" stop-color="#fffcd9"/><stop offset="1" stop-color="#ffc868"/></linearGradient>
+ <radialGradient id="eye" cx=".48" cy=".32" r=".72"><stop offset=".6" stop-color="#082635"/><stop offset=".8" stop-color="#12636a"/><stop offset="1" stop-color="#4cc4a3"/></radialGradient>`);
+ const trunk=svg(web,'ellipse',{rx:103,ry:53,fill:'url(#webbing)',stroke:'#73212c','stroke-width':3.5});
+ const body=svg(web,'path',{fill:'url(#webbing)',stroke:'#711829','stroke-width':4});
+ face.innerHTML=`<g id="hero">
+  <path fill="url(#mantle)" stroke="#771828" stroke-width="4.8" d="M-70 98C-74 75 -137 70 -149 1C-164 -83 -103 -134 -26 -135C61 -137 119 -79 115 -8C113 33 119 80 62 103C32 119 -56 123 -70 98Z"/>
+  <path fill="#ac182c" opacity=".54" d="M-147 -28C-143 50 -68 40 -32 16C-31 43 80 65 109 35C106 113 8 116 -55 104C-95 68 -164 61 -147 -28"/>
+  <path fill="#ffbd63" d="M-143 -31Q-120 -137 -6 -131 Q-110 -122 -143 -31M-66 -116C-18 -148 70 -119 98 -59 Q31 -140 -66 -116"/>
+  <path fill="#ff8b37" d="M-124 -42C-102 -123 21 -139 76 -74Q42 -92 16 -69Q-58 -40 -124 -42"/>
+  <path fill="#ff9a48" d="M-136 -29Q-124 -58 -101 -68Q-99 -39 -72 -34Q-101 -40 -136 -29" opacity=".51"/>
+  <path fill="#f64724" d="M-65 26Q-28 67 54 47L107 32Q111 63 73 77Q18 90 -65 26" opacity=".85"/>
+  <path fill="#fa6940" d="M-17 54Q9 65 57 56Q29 77 -17 54"/>
+  <path fill="#ffa352" d="M9 58Q22 57 32 59Q17 64 9 58"/>
+  <path fill="#fc8a41" d="M-136 26Q-120 52 -78 61Q-110 63 -136 26" opacity=".72"/>
+  <path d="M-83 -97Q-50 -126 8 -116Q-36 -114 -62 -93Q-80 -83 -83 -97" fill="#ffdf93"/>
+  <ellipse cx="13" cy="-108" rx="9" ry="4.6" transform="rotate(12 13 -108)" fill="#ffe39d"/>
+  <g fill="#b51c26" opacity=".5" id="freckle"/>
+  <g fill="#ffbb56" id="pale"/>
+  <g transform="translate(-96 25) rotate(-32)">
+   <ellipse rx="24" ry="14" fill="#ef4222"/>
+   <path d="M-22 3Q0 -16 23 1Q-3 0 -16 10Z" fill="#871e2c"/>
+   <path d="M-13 13Q-7 3 21 2Q3 7 -13 13" fill="#ff8340"/>
+  </g>
+  <path fill="#69192e" d="M-48 -21Q42 -68 105 -36L110 42Q15 75 -48 25Z" opacity=".47"/>
+  <path fill="#182c3f" stroke="#511c27" stroke-width="4" d="M-151 -20Q-96 -10 30 -34L20 1Q-94 24 -149 12Z"/>
+  <path fill="#40606a" d="M-149 -14Q-87 -6 11 -25L5 -15Q-103 1 -149 -11Z"/>
+  <path stroke="#f4ae40" fill="none" stroke-dasharray="4 4" stroke-width="2.2" d="M-148 5Q-95 14 14 -3"/>
+  <g transform="translate(-92 0) rotate(-4)">
+    <rect x="-12" y="-19" width="29" height="38" rx="6" stroke="#321e2c" fill="url(#gold)" stroke-width="3"/>
+    <rect x="-6" y="-12" width="17" height="25" rx="2" fill="#122f3b"/>
+    <path d="M-8 0H19" stroke="#ffbf54" stroke-width="5" />
+  </g>
+  <g id="farEye"/>
+  <path id="bridge" stroke="#272338" stroke-width="15" fill="none"/>
+  <path id="bridge2" stroke="url(#gold)" stroke-width="9" fill="none"/>
+  <g id="nearEye"/>
+  <g id="markings" fill="#ffb347">
+   <ellipse cx="-30" cy="42" rx="4.1" ry="2.5" transform="rotate(33 -30 42)"/>
+   <ellipse cx="-38" cy="35" rx="2.6" ry="2.3"/><ellipse cx="-20" cy="49" rx="2.6" ry="2"/>
+  </g>
+  <g id="smile">
+   <path d="M-27 -4Q-19 -8 -14 -3" fill="none" stroke="#951a23" stroke-width="4.8" stroke-linecap="round"/>
+   <path d="M-22 -4Q-1 11 19 -4Q-3 23 -22 -4" fill="#ff9c4a"/>
+   <path id="grin" d="M-22 -4Q-3 8 18 -6Q-2 19 -22 -4" stroke="#54152a" stroke-width="3.4" stroke-linejoin="round" fill="#571024"/>
+  </g>
+ </g>`;
+ for(let i=0;i<30;i++){
+   const x=-124+(i*73.45%186)+6*sin(i*i),y=-35-(i*38.85%67)+4*sin(i*2),r=1.4+(i*13.6%5.3);
+   if(((x+22)/132)**2+((y+9)/117)**2>.93) continue;
+   svg(i%3!==1?$('freckle'):$('pale'),'ellipse',{cx:x,cy:y,rx:r*1.26,ry:r*.75,transform:'rotate('+f(x*.31)+' '+x+' '+y+')'});
+ }
+ const eyes=['nearEye','farEye'].map((id,j)=>{
+  const eye=$(id);
+  eye.innerHTML=`
+    <circle r="56" fill="#122d3e" stroke="#461626" stroke-width="4"/>
+    <circle r="51" fill="url(#gold)" stroke="#0d2635" stroke-width="2"/>
+    <circle r="44" fill="url(#lens)" stroke="#79311a" stroke-width="1.8"/>
+    <circle r="40" fill="#082c3c"/>
+    <path d="M-42 -19A46 46 0 0 1 23 -40M37 29L42 20" fill="none" stroke="#fff8bc" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M-38 26Q-21 53 14 44" fill="none" stroke="#ffe498" stroke-width="2"/>
+    <g id="${id}white">
+      <ellipse cx="0" cy="0" rx="38" ry="39" fill="url(#ivory)"/>
+      <g id="${id}pupil">
+       <ellipse rx="23" ry="29" fill="url(#eye)" stroke="#042338" stroke-width="2.4"/>
+       <ellipse cx="3" cy="-1" rx="16" ry="23" fill="#09192b"/>
+       <circle cx="-7" cy="-13" r="8.8" fill="#fffef2"/>
+       <circle cx="8" cy="-5" r="3.8" fill="#fffadf"/>
+       <path d="M-12 19Q0 28 12 17Q1 32 -12 19" fill="#61dcbe"/>
+      </g>
+    </g>
+    <path d="M-40 0A40 40 0 0 1 20 -34Q-22 -18 -40 0" fill="#fff" opacity=".45"/>
+    <g id="${id}glare"><path d="M-33 23L13 -38L22 -34L-26 30Z M-23 31L24-32L26-29L-20 33Z" fill="#fff" opacity=".135"/>
+    <path d="M-33 -14Q-31 -25 -14 -32" stroke="#fffef6" stroke-linecap="round" stroke-width="3.4" fill="none"/></g>
+    <path d="M25 29Q38 14 37 10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/>
+    ${j?'':'<rect x="-66" y="-15" width="17" height="29" rx="4" fill="url(#gold)" stroke="#342135" stroke-width="3"/><circle cx="-58" r="4" fill="#2d3740"/>'}
+  `;
+  return (x,y,w,s,aux,blink)=>{
+   tr(eye,'translate('+x+' '+y+') scale('+w+' 1)');
+   tr($(id+'glare'),'rotate('+(6*sin(s.time*1.95)+s.turn*9+s.surge*.4)+')');
+   tr($(id+'white'),'scale(1 '+blink+')');
+   tr($(id+'pupil'),'translate('+(11-aux*7+sin(s.time*1.55)*1.8+s.turn*3)+' '+(-.5+2*cos(s.time*1.75)-s.signal*4)+')');
+  };
+ });
+ neck.innerHTML=`
+ <g id="collar">
+ <path fill="url(#silk)" stroke="#112437" stroke-width="4.5" d="M-103 -18Q-45 -1 44 -10Q92 -17 97 -29L95 -9Q78 17 21 28L-3 43Q-55 41 -98 13Q-110 -3 -103 -18Z"/>
+ <path fill="#13969b" d="M-100 -15Q5 8 87 -18Q3 16 -64 7L-29 20Q-92 6 -100 -15"/>
+ <path fill="#052946" d="M-96 3Q-38 27 60 9Q-14 27 -2 40Q-76 31 -96 3Z"/>
+ <path fill="#ffca45" d="M-101 -4Q-13 29 94 -13L91 -7Q-11 34 -101 0Z"/>
+ <path fill="#ffe792" d="M-98 6Q-28 35 75 6Q-37 41 -98 9Z"/>
+ <path fill="#092e40" d="M-111 -24Q-87 -24 -77 9L-93 23Q-125 15 -111 -24" stroke="#152339" stroke-width="3"/>
+ <path fill="#10777e" d="M-108 -19Q-88 -20 -80 8L-87 13L-105 1L-96 15Q-114 7 -108 -19"/>
+ <g transform="translate(27 10) rotate(-9)">
+   <path d="M-33-3H0V9H-15L-21 5H-10L-25 4Z" fill="#ffbf3b" stroke="#12293b" stroke-width="2"/>
+   <circle r="15.4" fill="url(#gold)" stroke="#102335" stroke-width="2.8"/>
+   <circle r="12" fill="#0d4857" stroke="#954724" stroke-width="1.2"/>
+   <path fill="none" stroke="#ffe589" stroke-width="2.8" d="M-1 -8C6 -8 6 0 0 0C-7 0 -6 8 0 8C7 8 6 0 0 0C-6 0 -6 -8 -1 -8Z"/>
+ </g>
+ </g>`;
+ return (s,g,S,P)=>{
+  const B=S.B, a=P.aux, z=P.scale, bb=P(B);
+  const p0=P([-168,-232,0]),p1=P([-79,-232,0]);
+  const r=(x,y)=>xy(P(V(B,[x,y,0])));
+  tr(trunk,pos(P(V(B,[0,-10,0])),z));
+  path(body,'M'+xy(p0)+'Q'+r(-95,21)+' '+r(-103,-44)+'L'+r(88,-49)+'Q'+r(118,50)+' '+xy(p1)+'Q'+xy(P([-124,-224,0]))+' '+xy(p0));
+  const head=P(V(B,[-9+s.surge*.42,-107+1.7*cos(s.time*2.53)+s.heave*.45,0]));
+  const tilt=1.7+s.surge*.21+sin(s.time*2.53)*1.4+s.turn*4+s.v*.37+9*(g.yFront-g.yRear)/26;
+  const pulse=sin(s.time*2.53)*.014-s.heave*.003+sin(s.crank*2-.95)*s.effort*.016;
+  tr($('hero'),pos(head,z,tilt)+' scale('+(1+pulse)+' '+(1-pulse)+')');
+  const x=24-a*53-s.turn*5,y=-2+s.brake*2;
+  const blink=max(.042,sm((abs((s.time+1.46)%4.61-2.33)-.008)/.119));
+  eyes[0](x,y,.99,s,a,blink);eyes[1](x+89+19*a,y-8+6*a,.64+a*.31,s,a,blink);
+  const d='M'+(x+34)+' '+(y-7)+'q23 -14 '+(38+a*6)+' -3';
+  path($('bridge'),d);path($('bridge2'),d);
+  tr($('markings'),'translate('+(x-24)+' 0)');
+  tr($('smile'),'translate('+(x+49)+' 54)');
+  path($('grin'),'M-22 -4Q-3 '+(8-s.brake*9)+' 18 -6Q-2 '+(19+6*s.effort)+' -22 -4');
+  tr($('collar'),pos(P(V(B,[-2,-11,0])),z,tilt*.48));
+ };
+}
+const coast=buildCoast($('seascape')),planeOrder=['shadow','tailFar','legFar','farPedal','farBar','gripFar','braceFar','frame','tailNear','web','nearBar','nearPedal','braceNear','legNear','gripNear','head','scarf'];
+const layers=Object.fromEntries(planeOrder.map(name=>[name,svg($('ink'),'g',{id:name})]));
+const cycle=buildBike(layers), drawRider=rider(layers.web,layers.head,layers.scarf);
+const tubes=['gripNear','gripFar','legNear','legFar','braceNear','braceFar','tailNear','tailFar'].map((k,i)=>skin(layers[k],i));
+const shadows=[0,1,2].map(i=>svg(layers.shadow,'ellipse',{fill:'url(#shadeFootprint)'}));
+const reflected=svg(layers.shadow,'path',{fill:'#913d26',opacity:.16});
+const cast=svg(layers.shadow,'path',{fill:'#8f461a',opacity:.25});
+function draw(s,g,S,P){
+ const z=P.scale, rear=P([-249,150,0]), front=P([249,150,0]), mid=mix(rear,front,.5);
+ const pAngle=atan2(front[1]-rear[1],front[0]-rear[0])*D;
+ [rear,front,mid].forEach((p,i)=>{
+  const el=shadows[i];
+  tr(el,pos(p,z,pAngle));attr(el,'rx',i===2?hypot(front[0]-rear[0],front[1]-rear[1])*.65/z:84);attr(el,'ry',i===2?17:8);
+ });
+ path(cast,[rear,front].map(p=>oval(p,52*z,3*z,pAngle/D)).join(''));
+ // Compact sunward cast. Project the most massive parts to the road
+ // along a shared light vector. The occlusion footprint follows lean.
+ const roadPoint=p=>{
+    const h=150-p[1];
+    return P([p[0]-.21*h,150,p[2]-.11*h]);
+ };
+ const r=roadPoint(V(S.B,[0,-95,0]));
+ const lightFootprint=oval(r,96*z,10*z,pAngle/D);
+ path(reflected,lightFootprint+S.arms.slice(0,6).map(a=>oval(roadPoint(a.points[16]),34*z,4*z,pAngle/D)).join(''));
+ const c=P([0,150,0])[0];
+ const sx=layout.sceneXscale,offset=min(0,mid[1]-740)-64*aux;
+ coast(roadTravel/sx,s.time,s.turn,x=>740+offset+Drive.road(s,((x-800)*sx+800-c)/z/cos(P.yaw))*z,offset);
+ cycle(s,g,P);
+ S.arms.forEach((arm,i)=>tubes[i](arm,P));
+ drawRider(s,g,S,P);
+}
+let s=Drive.fresh(),aux=0;
+/* Deterministic replay isolated from the bike in the exhibition.
+   Running the exact production solver, not sampling screen motion. */
+async function validate(progress){
+ const tests=Drive.check(),q=Drive.fresh();
+ let count=0,broken=0,maxStretch=0,maxBend=0,gap=Infinity,freeGap=Infinity,penetration=0,tip=0,twist=0,vent=0,rootDrift=0,phaseJump=0,loop=0,jump=0,previous,first;
+ function inspect(phase=false){
+  const g=Drive.geometry(q),B=solve(q,g),A=B.arms,C=collisions(q,g,B);
+  count++;if(A.length!==8)broken++;
+  gap=min(gap,C.clearance);freeGap=min(freeGap,C.freeClearance);penetration=max(penetration,C.penalty);
+  for(let i=0;i<A.length;i++){
+   const arm=A[i],{points,cups,root,side}=arm;
+   if(i!==arm.id||side!==(i%2?-1:1)||arm.k!==Math.floor(i/2)||cups.length<3)broken++;
+   maxStretch=max(maxStretch,abs(arm.stretch-1));
+   maxBend=max(maxBend,arm.curveMax);
+   tip=max(tip,arm.err);
+   for(let j=0;j<cups.length;j++){
+     const cup=cups[j], v=unit(sub(cup.p,points[cup.i]));
+     vent=max(vent,abs(1-len(cup.v)),len(sub(v,cup.v)));
+     if(cup.i<arm.patch)vent=max(vent,abs(dot(v,arm.tangent[cup.i])));
+     if(arm.k===1&&cup.i>=arm.patch){
+      // Transform actual cup positions back to pedal coordinates. This
+      // verifies every pad in the patch, including at edge-on angles.
+      const ped=g.pedals[i-2], a=ped.pitch;
+      const u=[cos(a),sin(a),0],n=[-sin(a),cos(a),0],p=sub(cup.p,ped.center);
+      tip=max(tip,abs(dot(n,p)+5.5),abs(dot(p,u)),abs(p[2])-22.5);
+      twist=max(twist,D*atan2(len(cross(v,n)),dot(v,n)),arm.orientation*D);
+     }
+   }
+   const p=previous?.[i];
+   if(p) {
+    rootDrift=max(rootDrift,dist(root,p.root),dist(points[0],root));
+    for(let j=0;j<points.length;j++){
+      const d=dist(points[j],p.points[j]);
+      if(phase)phaseJump=max(phaseJump,d);else jump=max(jump,d);
+    }
+   }
+  }
+  previous=A;
+  return A;
+ }
+ async function batch(){
+  if(progress&&count%96===0){progress(count);await new Promise(resolve=>setTimeout(resolve,0));}
+ }
+ for(let i=0;i<=1440;i++){
+   Drive.seek(q,TAU*i/1440);
+   const A=inspect(true);
+   if(!i)first=A;
+   if(i===1440)A.forEach((a,id)=>a.points.forEach((p,k)=>loop=max(loop,dist(p,first[id].points[k]))));
+   await batch();
+ }
+ // Reproduce both directions of the 180-degree roll, inertia, braking
+ // through standstill, pickup, high cadence, counter-steering and coast.
+ previous=null;
+ for(let j=0;j<2880;j++){
+   if(j%360===0){
+     const k=j/360;
+     Drive.setRPM(q,[0,12,76,128,128,0,84,0][k]);
+     Object.assign(q.input,{brake:(k===0||k===7)?1:0,turn:k%2?-1:1,rough:k?1:0});
+   }
+   if(j%320===0)Drive.flip(q);
+   Drive.step(q);inspect();await batch();
+ }
+ const test=(name,value,limit,unit)=>tests.push({name,value,limit,unit,ok:Number.isFinite(value)&&value<=limit});
+ test('八臂身份错误',broken,0,'次');
+ test('根部单步移动',rootDrift,1.5,'px');
+ test('相对伸缩',maxStretch*100,27,'%');
+ test('局部曲率',maxBend,.13,'/px');
+ test('末端与贴合面',tip,1e-7,'px');
+ test('翻踏方向误差',twist,1e-6,'°');
+ test('吸盘法线残差',vent,1e-7,'');
+ test('每 0.25° 位移',phaseJump,1.3,'px');
+ test('动态单步位移',jump,11,'px');
+ test('整圈接缝',loop,1e-7,'px');
+ test('代理穿透',penetration,1e-5,'px');
+ return {tests,count,gap,freeGap};
+}
+// Controls are SVG groups too. All coordinates, including the scrubber,
+// go through getScreenCTM so hit testing survives a resize or rotation.
+const navy='#092f3d',dark='#082a37',paper='#fff5cf',mint='#92ded0',amber='#ffcb51',red='#f35232',
+ui=$('ui'),world=$('world'),tech=$('debug');
+const state={debug:false,view:0,help:false,hidden:false,pausedByDialog:false,tests:false,skeleton:true,contact:true,volume:false,lastRPM:s.input.rpm};
+const quality={fps:0,ms:0,solve:0,draw:0}, clock=()=>performance.now();
+let dirty=true,last=0,layout,testing=false;
+const ico={
+ pause:'M-6-10v20M6-10v20',play:'M-6-10L9 0 -6 10Z',
+ view:'M-16 0Q0 -21 16 0Q0 21 -16 0ZM5 0A5 5 0 1 1 -5 0A5 5 0 1 1 5 0',
+ debug:'M-12 -5L0 -12 12 -5 0 2ZM-12 1L0 8 12 1M-12 7L0 14 12 7',
+ full:'M-12-4V-12H-4M4-12H12V-4M12 4V12H4M-4 12H-12V4',
+ help:'M-5 -5C-5 -12 6 -13 6 -6C6 -1 0 -3 0 4M0 10v.5',
+ coast:'M-16-4H5C13-4 13-14 6-14Q1-14 1-10M-19 2H14Q21 2 18-5M-12 8H5C14 8 11 18 5 15',
+ rough:'M-18 9L-5-11L2 0L8-6L18 9ZM-11 0L-6 2L-2-4M2 0L-2 6',
+ flip:'M-14 2A14 14 0 0 1 12-7L16-2M16-11V-2H7M14 5A14 14 0 0 1-10 10M-15 7L0 6L12-1L-2 0Z',
+ brake:'M13 0A13 13 0 1 0 -13 0A13 13 0 1 0 13 0M-17-10Q-23 0-17 10M17-10Q23 0 17 10M0-7V1M0 6V6.5',
+ next:'M-9-9L4 0 -9 9ZM9-10V10',
+ reset:'M-11 -4A12 12 0 1 1 -11 6M-12 -12V-3H-3',
+ close:'M-8 -8L8 8M8-8L-8 8',
+ left:'M-2 -6L-9 0 -2 6M-8 0H8',right:'M2 -6L9 0 2 6M8 0H-8'
+};
+function rect(n,x,y,width,height,rx,fill,more={}){return svg(n,'rect',{x,y,width,height,rx,fill,...more});}
+function label(n,x,y,text,size=18,weight=600,fill=paper,anchor='start',props={}){
+ const e=svg(n,'text',{x,y,'font-size':size,'font-weight':weight,fill,'text-anchor':anchor,...props});e.textContent=text;return e;
+}
+function symbol(n,k,x,y,r=1,c=paper,w=2.45){
+ return svg(n,'path',{d:ico[k],stroke:c,'stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round',fill:k==='play'?c:'none',transform:'translate('+x+' '+y+') scale('+r+')'});
+}
+function btn(n,id,x,y,w,h,desc,action,fill='transparent',radius=h/2){
+ const u=svg(n,'g',{id,role:'button',tabindex:0,'aria-label':desc,class:'button',transform:'translate('+x+' '+y+')'});
+ svg(u,'title').textContent=desc;
+ const bg=rect(u,0,0,w,h,radius,fill,{class:'plate'});
+ if(action) {
+  u.addEventListener('click',()=>{action();dirty=true;});
+  u.addEventListener('keydown',e=>{if(e.key==='Enter'){action();dirty=true;e.preventDefault();e.stopPropagation();}});
+ }
+ return {u,bg};
+}
+function slider(n,id,x,y,w,low,high,desc,update,color=amber,center=false,finish=null){
+ const u=svg(n,'g',{id,tabindex:0,role:'slider','aria-label':desc,'aria-valuemin':low,'aria-valuemax':high,class:'button',transform:'translate('+x+' '+y+')'});
+ svg(u,'title').textContent=desc;
+ rect(u,-13,-23,w+26,46,20,'transparent');
+ rect(u,0,-3.2,w,6.4,3.2,'#44636a');
+ const base=center?w/2:0;
+ if(center)rect(u,w/2-1,-9,2,18,1,paper);
+ const progress=rect(u,base,-3.2,.01,6.4,3.2,color),thumb=svg(u,'circle',{cy:0,r:10,fill:color,stroke:dark,'stroke-width':2.6,class:'plate'});
+ let current=low;
+ function move(e){
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(u.getScreenCTM().inverse());
+  update(lerp(low,high,clamp(p.x/w)));dirty=true;
+ }
+ u.addEventListener('pointerdown',e=>{e.preventDefault();u.setPointerCapture(e.pointerId);move(e);});
+ u.addEventListener('pointermove',e=>{if(u.hasPointerCapture(e.pointerId))move(e);});
+ u.addEventListener('lostpointercapture',()=>{if(finish)finish();dirty=true;});
+ u.addEventListener('keydown',e=>{
+   if(['ArrowLeft','ArrowRight'].includes(e.key)){
+    update(clamp(current+(e.key==='ArrowLeft'?-1:1)*(id==='angle'?PI/180:(high-low)/64),low,high));
+    e.preventDefault();e.stopPropagation();dirty=true;
+   }
+ });
+ return val=>{
+   current=val;const xx=clamp((val-low)/(high-low))*w;
+   attr(thumb,'cx',xx);attr(progress,'x',min(xx,base));attr(progress,'width',abs(xx-base));
+   attr(u,'aria-valuenow',f(val));
+ };
+}
+function changeRPM(v){
+ Drive.setRPM(s,v);
+ if(v>.1)state.lastRPM=s.input.rpm;
+}
+function pause(){s.paused=!s.paused;dirty=true;}
+function stepOnce(){s.paused=true;for(let i=0;i<3;i++)Drive.step(s);dirty=true;}
+function seek(v){s.paused=true;Drive.seek(s,max(0,s.crank-(s.crank%TAU)+min(v,TAU-1e-7)));dirty=true;}
+function reset(){s=Drive.fresh();state.lastRPM=s.input.rpm;state.view=aux=0;roadTravel=prevDist=0;dirty=true;}
+function flip(){if(!s.flipping)Drive.flip(s);if(s.paused)stepOnce();dirty=true;}
+function coastNow(){changeRPM(s.input.rpm>0?0:state.lastRPM);dirty=true;}
+function braking(on){
+ if(on)changeRPM(0);
+ s.input.brake=+on;dirty=true;
+}
+function rough(){s.input.rough=1-s.input.rough;dirty=true;}
+function switchView(){state.view=1-state.view;dirty=true;}
+function toggleDebug(){state.debug=!state.debug;state.hidden=false;resize();}
+function full(){try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>hideUI());}catch{hideUI();}}
+function hideUI(){state.hidden=!state.hidden;dirty=true;}
+function dialog(name){
+ if(!state.help&&!state.tests){state.pausedByDialog=s.paused;s.paused=true;s.input.brake=0;s.input.turn=0;}
+ state.help=name==='help';state.tests=name==='tests';
+ if(!name){s.paused=state.pausedByDialog;last=clock();}
+ dirty=true;
+}
+// Drawn lettering, including the two sweeping underlines and the wheel's
+// tangent streaks. The wordmark needs no installed display font.
+const logo=svg(ui,'g',{'aria-label':'Octovelo 八臂骑行社'},`
+<g transform="rotate(-5 145 44) skewX(-11)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M2 32H45M11 46H41M-4 60H40" stroke="#ffd35e" stroke-width="5"/>
+<path d="M40 93Q138 68 284 85Q121 79 40 93Z" fill="#ffb837"/>
+<path d="M65 98Q145 83 248 90Q138 90 65 98Z" fill="#ffdf7c"/>
+<g stroke="#fff6d6" stroke-width="9.2">
+<path d="M81 18C67 -1 29 18 32 53C35 91 79 68 84 37C90 4 60 18 56 39C52 64 75 42 82 36"/>
+<path d="M117 45C122 30 103 30 95 48C83 74 108 80 127 53M146 15L129 55C122 74 136 79 155 54M123 35L159 30"/>
+<path d="M176 35C162 27 145 54 153 66C164 80 183 59 179 42Q177 34 173 35Q178 49 197 36L193 60C190 88 220 50 213 35M223 57C246 52 249 32 236 34C219 37 210 74 230 70C242 70 260 56 272 29C283 4 266 3 256 43C247 83 263 73 278 56"/>
+<path d="M302 36C288 25 268 58 280 68C293 80 313 45 302 36Q297 32 299 38Q309 53 319 42"/>
+</g></g>
+<g transform="translate(157 115)">
+ <path d="M-106 0H-75M75 0H106" stroke="#ffd363" stroke-width="2.8"/>
+ <text fill="#fff4d2" text-anchor="middle" x="3" y="7" font-weight="800" font-size="19" letter-spacing="6">八臂骑行社</text>
+</g>`);
+const topUI=svg(ui),bottom=svg(ui),panel=svg(bottom),transport=svg(bottom),steering=svg(bottom);
+const viewBtn=btn(topUI,'camera',0,0,121,54,'切换视角 V',switchView,'#0b3949');
+symbol(viewBtn.u,'view',30,27,.88);
+const viewText=label(viewBtn.u,84,34,'视角',19,700,paper,'middle');
+const debugBtn=btn(topUI,'inspect',131,0,116,54,'技术观察 D',toggleDebug,'#0b3949');
+symbol(debugBtn.u,'debug',28,26,.86);
+const debugText=label(debugBtn.u,78,34,'调试',19,700,paper,'middle');
+for(const [idx,[id,icon,desc,fn]] of [['keys','help','操作说明 ?',()=>dialog('help')],['full','full','全屏 F',full]].entries()){
+ const u=btn(topUI,id,257+idx*64,0,54,54,desc,fn,'#0b3949');symbol(u.u,icon,27,27,.82,paper,icon==='help'?3.2:2.8);
+}
+const dockShadow=rect(panel,0,6,1184,108,46,'#09262c',{opacity:.22});
+const dock=rect(panel,0,0,1184,108,46,navy,{stroke:'#366064','stroke-width':2});
+const pauseBtn=btn(transport,'pause',22,22,64,64,'暂停或继续 Space',pause,amber);
+const pauseMark=symbol(pauseBtn.u,'pause',32,32,1,navy,5.8);
+const divider=(p,x)=>rect(p,x,25,1.7,58,1,'#365663');
+divider(transport,106);
+function stat(n,x,name,unit,id,width,high,update,color){
+ const txt=label(n,x,53,'',36,800,paper,'start',{'font-style':'italic','letter-spacing':-1.2});
+ const t=label(n,x+width,36,name,15,600,mint,'end');
+ label(n,x+width,58,unit,16,600,paper,'end');
+ const set=slider(n,id,x,79,width,0,high,'目标'+name+'（'+unit+'）',update,color);
+ let editing=false;
+ $(id).addEventListener('pointerdown',()=>{editing=true;dirty=true;});
+ $(id).addEventListener('lostpointercapture',()=>{editing=false;dirty=true;});
+ return (actual,target)=>{
+   const showTarget=editing||(s.paused&&abs(target-Number(actual))>1);
+   t.textContent=showTarget?'目标':name;
+   attr(t,'fill',showTarget?amber:mint);
+   txt.textContent=showTarget?fmt(target,id==='speed'?1:0):actual;set(target);
+ };
+}
+const speedStat=stat(transport,134,'车速','km/h','speed',163,128*TAU/60*Drive.ratio*150/Drive.ppm*3.6,x=>{Drive.setSpeed(s,x);if(x>.1)state.lastRPM=s.input.rpm;},amber);
+divider(transport,324);
+const cadStat=stat(transport,352,'踏频','rpm','cadence',145,128,changeRPM,amber);
+divider(transport,525);
+symbol(steering,'left',11,38,.92);symbol(steering,'right',151,38,.92);
+label(steering,81,45,'转向',18,650,paper,'middle');
+const setTurn=slider(steering,'turn',4,76,154,-1,1,'按住滑动转向，松开回正',x=>{s.input.turn=x;},mint,true,()=>s.input.turn=0);
+for(const [k,x] of [[-1,0],[1,117]]){
+ const target=rect(steering,x,10,48,43,10,'transparent',{cursor:'pointer'});
+ target.addEventListener('pointerdown',e=>{target.setPointerCapture(e.pointerId);s.input.turn=k;dirty=true;});
+ target.addEventListener('lostpointercapture',()=>{s.input.turn=0;dirty=true;});
+}
+divider(steering,186);
+const actions=[];
+[['coast','滑行','停止踩踏 C',coastNow],['rough','起伏','切换路面 R',rough],['flip','翻踏','翻转踏板 T',flip]].forEach(([id,str,desc,fn],i)=>{
+ const {u,bg}=btn(steering,id,200+80*i,12,76,84,desc,fn,'transparent',23);
+ const img=symbol(u,id,38,27,.89,paper,2.6);
+ const text=label(u,38,67,str,17,650,paper,'middle');
+ actions.push(on=>{attr(bg,'fill',on?'#195460':'transparent');attr(img,'stroke',on?amber:paper);attr(text,'fill',on?amber:paper);if(!i)text.textContent=on?'踩踏':str;});
+});
+const brakeBtn=btn(steering,'brake',459,22,151,64,'按住制动 B',null,red);
+symbol(brakeBtn.u,'brake',39,32,.94,paper,2.65);
+label(brakeBtn.u,97,39,'制动',21,750,paper,'middle');
+brakeBtn.u.addEventListener('pointerdown',e=>{brakeBtn.u.setPointerCapture(e.pointerId);braking(true);});
+brakeBtn.u.addEventListener('lostpointercapture',()=>braking(false));
+brakeBtn.u.addEventListener('keydown',e=>{if(e.key==='Enter')braking(true);});
+brakeBtn.u.addEventListener('keyup',e=>{if(e.key==='Enter')braking(false);});
+// The inspection instruments all use the same body and drivetrain instances
+// that supplied the projected contours for this frame.
+const chart=svg(tech),leftPanel=svg(tech),rightPanel=svg(tech),toolsBar=svg(tech);
+const thermal=['#80fff0','#42d4fa','#ffe075','#ffad49','#aeef82','#7cdda0','#ffc5bb','#ffa3cf'];
+const dotAt=(n,r,fill,stroke=dark,w=2)=>svg(n,'circle',{r,fill,stroke,'stroke-width':w});
+const thin=(n,stroke,w=2,props={})=>svg(n,'path',{fill:'none',stroke,'stroke-linecap':'round','stroke-width':w,...props});
+const zoneGroup=svg(chart),zones=svg(zoneGroup,'path',{fill:'#f05139','fill-opacity':.13,stroke:'#b22c33','stroke-width':2,'stroke-dasharray':'6 4'});
+const boneGroup=svg(chart),pointsGroup=svg(chart);
+const bones=roles.map((_,i)=>{
+ const c=thermal[i],border=thin(boneGroup,dark,5),bone=thin(boneGroup,c,2.5),joints=svg(boneGroup,'path',{fill:c,stroke:dark,'stroke-width':1.4});
+ const index=svg(boneGroup);dotAt(index,14,dark,c,2);
+ label(index,0,6,String(i+1),17,700,c,'middle');
+ const end=svg(pointsGroup);dotAt(end,10,'none',dark,4);dotAt(end,10,'none',amber,2);
+ const actual=dotAt(pointsGroup,4,'#18fdd0',dark,1.7);
+ return (A,P)=>{
+   const p=A.points.map(P),d=line(p);
+   path(border,d);path(bone,d);
+   path(joints,p.map((pt,j)=>j%3===0?oval(pt,3.7,3.7,0):'').join(''));
+   tr(index,pos(p[Math.round(A.joint*[.6,.65,.52,.66,.52,.7,.5,.52][i])]));
+   tr(end,pos(P(A.target)));tr(actual,pos(P(A.actual)));
+ };
+});
+const cogMark=svg(pointsGroup);
+dotAt(cogMark,12,red,paper,2);
+svg(cogMark,'path',{d:'M-16 0H16M0 -16V16',stroke:paper,'stroke-width':2});
+label(cogMark,17,-10,'重心',16,700,paper,'start',{stroke:dark,'stroke-width':3,'paint-order':'stroke'});
+const anchorMark=svg(pointsGroup,'path',{fill:amber,stroke:navy,'stroke-width':2});
+const axes=[0,1].map(i=>{
+ const v=svg(pointsGroup),h=thin(v,'#ff563e',4),k=thin(v,'#3dfae5',4),z=thin(v,'#f2c438',3);
+ const t=label(v,0,0,'',17,700,paper,'middle',{stroke:dark,'stroke-width':4,'paint-order':'stroke'});
+ return (p,P)=>{
+   const a=p.pitch, center=P(p.center);
+   function arrow(pathNode,axis) {
+    const b=P(V(p.center,mul(axis,49))),d=unit(sub(b,center));
+    const e=atan2(d[1],d[0]);
+    path(pathNode,line([center,b])+'l'+(-9*cos(e+.45))+' '+(-9*sin(e+.45))+'M'+xy(b)+'l'+(-9*cos(e-.45))+' '+(-9*sin(e-.45)));
+   }
+   arrow(h,[cos(a),sin(a),0]);arrow(k,[sin(a),-cos(a),0]);arrow(z,[0,0,1]);
+   tr(t,pos([center[0],center[1]+34]));t.textContent=(i?'L ':'R ')+fmt(a*D)+'°';
+ };
+});
+function pane(n,w,h,title){
+ rect(n,0,0,w,h,22,dark,{'fill-opacity':.95,stroke:'#3c6c71','stroke-width':1.5});
+ label(n,20,35,title,19,750,amber);rect(n,20,51,w-40,1,0,'#41616a');
+}
+pane(leftPanel,286,510,'机械与动力');
+const metricNodes=['车速','踏频','目标踏频','曲柄角','曲柄相差','速比','链速','前轮角速度','后轮角速度','转向角','车身侧倾','纵向加速度','棘轮','接触位置误差','接触方向误差','刷新率','动力学 / 约束'].map((k,i)=>{
+ const y=77+i*25.43;
+ label(leftPanel,20,y,k,15.8,500,mint);
+ return label(leftPanel,267,y,'',16,600,paper,'end',{class:'mono'});
+});
+pane(rightPanel,309,510,'八臂协作');
+label(rightPanel,21,78,'功能',16,500,mint);label(rightPanel,205,78,'曲率 / px⁻¹',15,500,mint,'end');
+label(rightPanel,288,78,'伸缩',16,500,mint,'end');
+const armTable=roles.map((role,i)=>{
+ const y=108+30*i;
+ label(rightPanel,19,y,(i+1)+'  '+role,16.2,600,thermal[i]);
+ return [206,288].map(x=>label(rightPanel,x,y,'',16,600,paper,'end',{class:'mono'}));
+});
+rect(rightPanel,19,343,270,1,0,'#41616a');
+const clearanceText=label(rightPanel,19,373,'',16,600,mint),pair=label(rightPanel,19,400,'',15,500,paper);
+const toggleLayers=[['skeleton','骨骼'],['contact','接触'],['volume','碰撞']].map(([key,txt],i)=>{
+ const b=btn(rightPanel,key,18+i*94,453,85,40,txt+'图层',()=>state[key]=!state[key],navy,12);
+ const t=label(b.u,42,26,txt,16,700,paper,'middle');
+ return ()=>{attr(b.bg,'fill',state[key]?mint:'#174554');attr(t,'fill',state[key]?navy:paper);};
+});
+label(rightPanel,20,429,'○ 目标    ● 末端    ▲ 支撑点',15.8,650,amber);
+rect(toolsBar,0,0,1142,74,30,dark);
+function chip(id,x,w,text,fn,color='#164352',icon){
+ const {u,bg}=btn(toolsBar,id,x,12,w,50,text,fn,color,17);
+ if(icon)symbol(u,icon,24,25,.8,paper);
+ const t=label(u,(w+(icon?26:0))/2,32,text,17,650,paper,'middle');
+ return on=>{attr(bg,'fill',on?amber:color);attr(t,'fill',on?dark:paper);};
+}
+chip('step',13,99,'单帧',stepOnce,'#164352','next');
+const rateKeys=[.1,.5,1].map((rate,i)=>chip('rate'+(rate*10),122+i*76,67,rate+'×',()=>s.rate=rate));
+const angleText=label(toolsBar,368,44,'',18,650,paper);
+const setAngle=slider(toolsBar,'angle',521,38,348,0,TAU,'暂停并调整曲柄角度',seek);
+chip('reset',903,102,'重置',reset,'#164352','reset');
+chip('verify',1014,115,'自动验证',runTests,'#126867');
+function drawDebug(s,g,S,P,C){
+ show(boneGroup,state.skeleton);show(pointsGroup,state.contact);show(zoneGroup,state.volume);
+ if(state.volume){
+  let pathData='';
+  for(const {a,b,r,normal,axis,depth} of C.areas){
+   if(normal)pathData+=line(Array.from({length:49},(_,i)=>P(V(a,[r*cos(i*TAU/48)*normal[2],r*sin(i*TAU/48),-r*cos(i*TAU/48)*normal[0]]))))+'Z';
+   else if(axis){
+    for(const side of [-1,1]){
+      const n=[-r*axis[1],r*axis[0],0],o=[0,0,depth*side];
+      pathData+=line([V(a,n),V(b,n),sub(b,n),sub(a,n)].map(p=>P(V(p,o))))+'Z';
+    }
+   }else{
+    const u=P(a),v=P(b),t=atan2(v[1]-u[1],v[0]-u[0]),R=r*P.scale,d=[R*sin(t),-R*cos(t),0];
+    pathData+=line([V(u,d),V(v,d),sub(v,d),sub(u,d)])+'Z';
+   }
+  }
+  path(zones,pathData);
+ }
+ S.arms.forEach((A,i)=>{
+   if(state.skeleton||state.contact)bones[i](A,P);
+   armTable[i][0].textContent=fmt(A.curveMax,4);armTable[i][1].textContent=(A.stretch>1?'+':'')+fmt((A.stretch-1)*100)+'%';
+ });
+ axes.forEach((draw,i)=>draw(g.pedals[i],P));
+ tr(cogMark,pos(P(S.com)));
+ path(anchorMark,[[-249,150,0],[249,150,0],[-125,-232,0],...S.arms.slice(0,6).map(a=>a.actual)].map(p=>'M'+xy(P(p))+'l-8 14h16Z').join(''));
+ const phase=abs(normAngle(g.pedals[0].a-g.pedals[1].a))*D;
+ const ab=S.arms.slice(2,4), error=max(...ab.map(a=>a.err)),orient=max(...ab.map(a=>a.orientation))*D;
+ const values=[fmt(s.v*3.6,2)+' km/h',fmt(s.omega*60/TAU)+' rpm',fmt(s.input.rpm)+' rpm',
+ fmt(s.crank*D%360)+'°',fmt(phase,3)+'°','48 / 18  '+fmt(Drive.ratio,3),fmt(Drive.R*s.omega/Drive.ppm,3)+' m/s',fmt(s.wFront,3)+' rad/s',
+ fmt(s.wRear,3)+' rad/s',fmt(s.steer*D,2)+'°',fmt(s.lean*D,2)+'°',fmt(s.accel,2)+' m/s²',s.engaged?'锁合':'超越',
+ error.toExponential(1)+' px',orient.toExponential(1)+'°',fmt(quality.fps,1)+' FPS',fmt(quality.ms,2)+' / '+fmt(quality.solve,2)+' ms'];
+ metricNodes.forEach((t,i)=>t.textContent=values[i]);
+ clearanceText.textContent=(C.penalty>0?'穿透 '+fmt(C.penalty,3):'约束正常    最小净距 '+fmt(C.freeClearance,2))+' px';
+ attr(clearanceText,'fill',C.penalty>0?red:mint);
+ pair.textContent='最近非抓握部位    '+C.freeName;
+ toggleLayers.forEach(fn=>fn());
+ angleText.textContent='曲柄  '+fmt(s.crank*D%360)+'°';
+ setAngle(s.crank%TAU);rateKeys.forEach((h,i)=>h([.1,.5,1][i]===s.rate));
+}
+const dialogBG=rect(ui,-4000,-4000,8000,8000,0,'#021e30',{'fill-opacity':.6});
+dialogBG.addEventListener('click',()=>dialog(''));
+const help=svg(ui),results=svg(ui);
+function closeButton(n,x){const b=btn(n,'close'+x,x,10,44,44,'关闭',()=>dialog(''),'#174552');symbol(b.u,'close',22,22,.86);}
+pane(help,716,585,'骑行指南    /    OCTOVELO');
+closeButton(help,656);
+[
+ ['↑   ↓','改变目标车速。固定齿比下，踏频与车速联动。'],
+ ['←   →','按住转向，松开回正。也可拖动转向滑块。'],
+ ['C','滑行或恢复踩踏。滑行时后轮可超越飞轮。'],
+ ['B','按住制动，松开后滑行。停车后点「踩踏」起步。'],
+ ['T   R','翻转踏板  /  切换起伏路面。'],
+ ['V   D','切换视角  /  打开技术观察。'],
+ ['空格    .','暂停或继续  /  单帧推进 1⁄60 秒。'],
+ ['1   2   3','切换至 0.1×、0.5×、正常速度。'],
+ ['[    ]','暂停并微调曲柄 1°。调试栏可拖动至任意角度。'],
+ ['H   F   0','隐藏界面（轻点恢复）  /  全屏  /  重置骑行。']
+].forEach(([key,text],i)=>{
+ label(help,36,95+i*41,key,19,750,amber);
+ label(help,157,95+i*41,text,18.4,500,paper);
+});
+rect(help,24,497,664,1,0,'#41616a');
+label(help,30,532,'前四臂转向与踩踏，五、六臂承重。七臂抬起示意制动，八臂侧向配平。',17,500,mint);
+label(help,30,560,'观察模式下，方向轴随踏板旋转。点击「自动验证」可重放约束测试。',17,500,mint);
+pane(results,756,755,'自动验证    /    机械与软体运动');
+closeButton(results,696);
+const testTitle=label(results,24,86,'',18,600,mint);
+const testRows=svg(results);
+const pretty=x=>x===0?'0':abs(x)<.001?x.toExponential(2):String(+x.toFixed(5));
+async function runTests(){
+ if(testing)return;
+ dialog('tests');testing=true;testRows.replaceChildren();testTitle.textContent='准备独立模拟…';
+ try{
+   const r=await validate(k=>testTitle.textContent='正在检查  '+k+' / 4321  个姿态…');
+   const pass=r.tests.filter(t=>t.ok).length;
+   testTitle.textContent=pass+' / '+r.tests.length+'  项通过      '+r.count+' 个姿态      非抓握最小净距 '+fmt(r.freeGap,3)+' px';
+   label(testRows,29,126,'检查项',17,600,amber);label(testRows,392,126,'实测最大值',17,600,amber,'end');label(testRows,599,126,'容差上限',17,600,amber,'end');
+   r.tests.forEach((t,i)=>{
+    const y=157+i*29.7;
+    if(!(i%2))rect(testRows,18,y-21,720,28,5,'#123b48');
+    label(testRows,28,y,t.name,16.5,500,paper);
+    label(testRows,392,y,pretty(t.value)+' '+t.unit,16.5,500,paper,'end',{class:'mono'});
+    label(testRows,599,y,pretty(t.limit)+' '+t.unit,16.5,500,paper,'end',{class:'mono'});
+    label(testRows,704,y,t.ok?'通过':'超限',16.5,600,t.ok?mint:red,'end');
+   });
+ }catch(e){testTitle.textContent='验证中断  '+e.message;console.error(e);}
+ finally{testing=false;}
+}
+function refreshUI(){
+ const visible=!state.hidden||state.help||state.tests;
+ show(ui,visible);show(tech,visible&&state.debug);
+ if(!visible)return;
+ show(dialogBG,state.help||state.tests);show(help,state.help);show(results,state.tests);
+ attr(pauseMark,'d',ico[s.paused?'play':'pause']);attr(pauseMark,'fill',s.paused?navy:'none');
+ attr(pauseMark,'stroke-width',s.paused?3.6:6.6);
+ attr(debugBtn.bg,'fill',state.debug?'#137374':'#0b3949');
+ viewText.textContent=state.view?'侧视':'视角';debugText.textContent=state.debug?'返回':'调试';
+ speedStat(fmt(s.v*3.6),s.input.speed);cadStat(fmt(s.omega*60/TAU,0),s.input.rpm);
+ setTurn(s.input.turn);actions[0](s.input.rpm===0);actions[1](s.input.rough);actions[2](s.flipping);
+ attr(brakeBtn.bg,'fill',s.input.brake?'#bd341e':red);
+}
+function resize(){
+ const aspect=innerWidth/innerHeight,debug=state.debug,mobile=aspect<(debug?.63:.93);
+ const W=max(mobile?(debug?max(1040,aspect*1910):1040):debug?1510:1180,aspect*960),H=W/aspect;
+ const L=800-W/2, R=800+W/2;
+ const debugStack=mobile&&debug;
+ let ground=mobile?(debugStack?max(610,H*.5-302):H*.51):H*.5;
+ const shift=ground-480;
+ attr(world,'viewBox',[L,-shift,W,H].join(' '));
+ const pad=mobile?28:40,top=-shift+pad;
+ const topScale=mobile?1.32:W<1330?.84:1;
+ tr(logo,pos([L+pad+7,top-5],mobile?1.12:topScale*.92));
+ tr(topUI,pos([R-pad-375*topScale,top],topScale));
+ const by=H-shift-(mobile?45:32),two=mobile&&H>1350;
+ for(const n of [dock,dockShadow]){attr(n,'width',two?668:1184);attr(n,'height',two?229:108);}
+ tr(transport,pos([two?26:0,two?4:0],two?1.13:1));
+ tr(steering,pos(two?[28,117]:[548,0]));
+ const ds=two?1.44:min((W-60)/1184,1.04);
+ tr(bottom,pos([800-(two?334:592)*ds,by-ds*(two?229:108)],ds));
+ const barY=by-ds*(two?229:108)-88;
+ const sc=debugStack?clamp((barY-818)/510,.47,1.5):1;
+ tr(leftPanel,pos(debugStack?[319,barY-510*sc-10]:[L+24,192],sc));
+ tr(rightPanel,pos(debugStack?[1280-309*sc,barY-510*sc-10]:[R-333,192],sc));
+ tr(toolsBar,pos([800-min(W-60,1142)/2,barY],min(1,(W-60)/1142)));
+ const z=min((W-55)/756,(H-55)/755,1.18);
+ tr(results,pos([800-378*z,H*.5-shift-377.5*z],z));tr(help,pos([800-358*z,H*.5-shift-292*z],z));
+ const sceneXscale=max(W/2260,clamp(W/1540,.817,1.23));
+ if(mobile&&!debug&&H>1610){
+   const k=min(2.32,1.45+(H-1610)*.00145);
+   tr(logo,pos([800-155*k,top+118],k));
+   tr(topUI,pos([800-187.5*1.4,top+3],1.4));
+ }
+ const skyExtra=max(0,shift);
+ show($('highSky'),skyExtra>4);
+ tr($('highSky'),'translate(0 '+(-skyExtra)+') scale(1 '+(skyExtra/580)+')');
+ const stretchLong=clamp((H-1340)/720);
+ tr($('coFringeContainer'),'translate(0 815) scale(1 '+(1+stretchLong*1.06)+') translate(0 -815)');
+ 
+ tr($('seascape'),'translate(800 0) scale('+sceneXscale+' 1) translate(-800 0)');
+ layout={W,H,shift,mobile,two,sceneXscale};
+ dirty=true;
+}
+world.addEventListener('click',e=>{if(state.hidden&&!state.tests&&!state.help){state.hidden=false;dirty=true;}});
+function release(){s.input.turn=0;s.input.brake=0;last=0;dirty=true;}
+addEventListener('blur',release);document.addEventListener('visibilitychange',release);addEventListener('resize',resize);
+addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ const k=e.key.toLowerCase();
+ if(state.help||state.tests){
+   if(k==='escape'||k==='?'||k===' '){dialog('');e.preventDefault();}
+   return;
+ }
+ const actions={
+  ' ':pause,'.':stepOnce,'0':reset,'1':()=>s.rate=.1,'2':()=>s.rate=.5,'3':()=>s.rate=1,
+  d:toggleDebug,v:switchView,c:coastNow,t:flip,r:rough,h:hideUI,f:full,'?':()=>dialog('help'),
+  arrowup:()=>changeRPM(s.input.rpm+5),arrowdown:()=>changeRPM(s.input.rpm-5),
+  arrowleft:()=>s.input.turn=-1,arrowright:()=>s.input.turn=1,b:()=>braking(true),
+  '[':()=>seek((s.crank%TAU-PI/180+TAU)%TAU),'\u005d':()=>seek(s.crank%TAU+PI/180),
+  escape:()=>{state.hidden=false;if(state.debug)toggleDebug();}
+ };
+ if(!Object.hasOwn(actions,k))return;
+ if(e.repeat&&!(k.startsWith('arrow')||['.','[',']'].includes(k)))return;
+ e.preventDefault();actions[k]();dirty=true;
+});
+addEventListener('keyup',e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight')s.input.turn=0;
+ if(e.key.toLowerCase()==='b')braking(false);
+ dirty=true;
+});
+let roadTravel=0,prevDist=0,fpsClock=0,frames=0;
+const groundBase=svg(null,'g',{},`<rect x="-8000" y="-5000" width="18000" height="10500" fill="#073943"/><rect x="-8000" y="-5000" width="18000" height="5100" fill="#075577"/>`);
+world.insertBefore(groundBase,$('seascape'));
+function renderFrame(){
+ const start=clock(),g=Drive.geometry(s),S=solve(s,g),C=collisions(s,g,S);
+ quality.solve=quality.solve*.88+.12*(clock()-start);
+ const {W,H,mobile,two}=layout;
+ const narrow=mobile&&H<1460;
+ const size=1.02-.078*aux-(state.debug&&!mobile?.12:narrow?.135:mobile?-.028:W<1300?.035:0);
+ const x=821+s.lateral*.18, y=595-24*aux-(state.debug&&!mobile?55+6*aux:0);
+ const P=camera(s,g,aux,size,x,y);
+ roadTravel+=(s.dist-prevDist)*size*cos(P.yaw);prevDist=s.dist;
+ draw(s,g,S,P);
+ if(state.debug)drawDebug(s,g,S,P,C);
+ refreshUI();dirty=false;
+ quality.draw=quality.draw*.9+.1*(clock()-start);
+}
+function frame(ms){
+ const dt=last?max(0,(ms-last)*.001):0;last=ms;
+ if(!document.hidden){
+  let t=clock();
+  const steps=Drive.advance(s,dt);
+  if(steps)quality.ms=.88*quality.ms+.12*(clock()-t);
+  if(abs(aux-state.view)>1e-5){
+   aux=lerp(aux,state.view,1-exp(-11*min(.08,dt)));
+   if(abs(aux-state.view)<.002)aux=state.view;
+   dirty=true;
+  }
+  if(steps||dirty)renderFrame();
+  frames++;
+  if(ms-fpsClock>=550){quality.fps=frames*1000/(ms-fpsClock);fpsClock=ms;frames=0;}
+ }
+ requestAnimationFrame(frame);
+}
+resize();renderFrame();fpsClock=clock();requestAnimationFrame(frame);
+</script></body></html>

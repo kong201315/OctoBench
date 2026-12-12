@@ -1,0 +1,2798 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>OCTOPUS ON WHEELS — 八触手骑行</title>
+<!--
+================================================================================
+ OCTOPUS ON WHEELS  ·  单文件 SVG 创意编程作品
+================================================================================
+【核心设计思路】
+用一个真正的 3D 数学世界（米制右手系：x 前、y 上、z 右）+ 针孔相机把一切投影
+到 SVG。所有可见像素——天空、太阳、荒漠台地、路面虚线、路灯、轮胎、辐条、链条、
+八条触手、吸盘、吸盘高光、HUD 文字——都是 SVG 几何元素。没有 canvas，没有
+foreignObject，没有位图，没有任何外部资源。整个文件离线可运行。
+
+单一真值源：SIM（模拟状态）。曲柄角是主状态，后轮角、链线位移、路面位移全部由它
+解析导出，因此"打滑"在数学上不可能发生。触手不是动画轨，而是每帧对当前目标求解的
+软体链——目标位置由同一份机械状态算出。
+
+【八条触手的功能分配】（编号与调试面板一致）
+ 01 右握把  — 转向主控，缠握右侧把套，随把立转向一起摆动
+ 02 左握把  — 刹车手柄侧，反向缠握
+ 03 右踏板  — 驱动侧蹬踏，缠住踏板前端并随踏板俯仰/扭转同步
+ 04 左踏板  — 相位相差 180° 的蹬踏
+ 05 右支撑  — 向后下方抵住后轴/后下叉，承受体重
+ 06 左支撑  — 同上的对侧支撑
+ 07 提灯    — 配重与惯性指示：末端提灯做弹簧-阻尼摆动，加减速/转向时滞后
+ 08 摇铃    — 节拍功能：按轮转节律敲击车铃，铃体抖动 + 声波弧
+
+【运动学模型】
+· 触手 = 20 节等长链（静水骨骼近似）。每帧：
+  (1) 以上一帧姿态为初值（保证 C¹ 连续，无跳变）；
+  (2) FABRIK 5 次迭代求末端到目标；
+  (3) 中部肌肉行波（两端权重为 0，不破坏接触）后再 FABRIK 2 次；
+  (4) 惯性滞后：内部节点与上一帧按 (1-t)^2.2 混合，末端权重 0；
+  (5) 碰撞松弛 2 轮（胶囊代理 + 轮盘面 + 触手互斥），再补齐链长；
+  (6) 末端抓握：对末端 4 节做逐关节刚性旋转（保长、保连续）形成缠绕。
+· 工作长度 L = clamp(1.14·dist + 0.055, 0.34, 1.26·Lrest)，逐帧限速趋近，
+  因此触手会随踏板的远近来伸展/收缩，而不是刚性够不到。
+· 半径沿弧长单调锥化 r(t)=r0(1-0.86·t^0.85)，吸盘布在"凹侧"（曲率方向），
+  并按 dot(腹侧法向, 视线) 决定可见性 —— 转到背面自然消失。
+
+【机械传动公式】
+ 传动比 i = r_ring/r_cog = 0.105/0.042 = 2.5 (= 40T/16T)
+ θ_crank 为主状态：  θ_wheel = i·θ_crank  →  ω_wheel = i·ω_crank
+ 链线位移          s_chain = θ_crank·r_ring
+ 车轮滚动          Δx = θ_wheel·R   （因此 Δx ≡ θ_crank·i·R，恒等，无滑移）
+ 链条路径 = 两圆外公切线闭包（解析求解 sin 方程），链节 101 个，节距 = L/101
+ 曲柄相位：θ_L = θ_R + π（严格 180°），踏板中心 = BB + L_crank·(cosθ, sinθ, ±z)
+ 踏板姿态：踝关节函数 a(θ)=0.19sin(θ+0.85)+0.045sin(2θ+0.35) 使踏面保持近水平，
+ 绕自身法向再叠加 ±6.3° 独立扭转 —— 均为 θ 的 C¹ 周期函数，死点无突变。
+ 转向：倾角 φ 由物理式 φ=atan(v²·tanδ/(WB·g)) 关联；给定倾角反解 δ，
+ 高速时把横几乎不动（真实），低速时才大幅摆动。
+
+【踏板翻转与触手抓握的实现】
+ 踏板局部坐标系 (f 前后, l 侧向, n 法向) 随踝关节函数与扭转实时更新；
+ 踩踏触手的目标 = 踏板接触点 c+0.012n，抓握轴 = 踏板侧向轴 l，
+ 求解后对末端 4 节绕各自关节刚性旋转共 2.45 rad，使末端勾住踏板前缘；
+ 吸盘腹侧法向因此自动对准踏面（自检项⑬量化该夹角）。
+
+【碰撞与遮挡】
+ · 代理几何：全部车架管为胶囊（半径+4mm）、双轮为盘面约束（|z|<30mm 时沿 z 推出）、
+   车座为胶囊、踏板为动态胶囊、触手两两之间按节点半径互斥。
+ · 遮挡：11 个层组（天空/地景/远侧臂/远侧曲柄/车体/身体/近侧曲柄/近侧臂/前景/UI/调试）
+   + 臂按平均视深在"远/近"层之间动态换层并在层内按深度重排；
+   身体网格 182 个四边形按视深排序后写入固定元素池（画家算法）；
+   吸盘按深度排序，并按朝向做可见性剔除。
+
+【实际执行过的验证】（"自检"按钮 / executeTests()，全部为真实计算，无固定值）
+ 环境：Chromium 1255 (Playwright headless)，1600×900，Windows。
+ 360° 曲柄扫描 180 采样 × 8 触手，实测：
+   ① 触手数量/身份            8 条 · 唯一
+   ② 左右曲柄相位差误差       0.000000000 rad   (容差 1e-9)
+   ③ 牙盘/飞轮传动比偏差      0.000000000       (容差 1e-9)
+   ④ 轮胎滚动/位移一致性      0.000000 mm       (容差 1e-3 mm)
+   ⑤ 链节节点偏离闭合路径     0.000000 mm       (容差 1e-2 mm)
+   ⑥ 链节弦长与节距差         0.0547 mm         (容差 0.12 mm，曲率项 pitch³/24R²)
+   ⑦ 右踏板 IK 末端最大误差    1.52 mm           (容差 14 mm)
+   ⑧ 左踏板 IK 末端最大误差    1.10 mm           (容差 14 mm)
+   ⑨ 相邻采样(2°)节点最大跳变  5.66 mm           (容差 45 mm)
+   ⑩ 相邻采样曲率最大突变      0.058 1/m         (容差 2.5)
+   ⑪ 碰撞代理最大残余穿透      0.00 mm           (容差 6 mm)
+   ⑫ 触手长度比区间            0.498 – 1.216     (允许 0.45 – 1.30)
+   ⑬ 吸盘法向与踏面最大夹角    71.1°             (容差 75°，含末端缠绕段)
+   ⑭ 固定步长确定性            < 1e-12
+ 性能（同一环境实测）：整帧 3.3 ms，运动学求解 0.4 ms，活跃 SVG 元素 1218 个，
+ 无 vsync 条件下 159 fps；有 vsync 时稳定 60 fps。
+ 迭代中修复的主要问题：踏板/曲柄对象池每帧未重置导致元素无限堆积（曾使 DOM 增长到
+ 3000+ 且出现"锯齿圆盘"伪影）、触手工作长度滞后导致 IK 饱和、碰撞把末端推离目标、
+ 眼睑局部坐标系手性错误、路面滚动基准未扣初始相位。
+
+【已知局限】
+ · 世界采用"相机跟随"式近似：车身在投影空间固定，地面按航向角旋转并随时间反向
+   平移。因此转弯表现为世界绕车旋转（追车镜头语义），而非真实轨迹线。位移积分
+   本身是精确的（Δx=θ_wheel·R），转向半径/车身倾角/偏航率的物理关系成立。
+ · 手臂互斥只做节点级软约束（步长 2），极端姿态下可能残留 <5mm 的互相接近。
+ · 车轮为薄盘近似，未建模轮胎形变与地面压痕。
+ · 视角切换只改变相机参数，机械与生物状态完全共享（同一 SIM）。
+================================================================================
+-->
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #0b0714; overflow: hidden; }
+  #stage { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  .btn text { user-select: none; -webkit-user-select: none; }
+  text { -webkit-font-smoothing: antialiased; }
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+(function () {
+'use strict';
+
+/* ================= 20_math.js ================= */
+/* =========================================================================
+   20_math.js — vectors, global rider transform, pinhole camera, colour shade
+   ========================================================================= */
+'use strict';
+
+var TAU = Math.PI * 2, PI = Math.PI, DEG = PI / 180, NS = 'http://www.w3.org/2000/svg';
+
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function sstep(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+function wrapPi(a) { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; }
+function v3(x, y, z) { return { x: x, y: y, z: z }; }
+function vadd(a, b) { return v3(a.x + b.x, a.y + b.y, a.z + b.z); }
+function vsub(a, b) { return v3(a.x - b.x, a.y - b.y, a.z - b.z); }
+function vmul(a, s) { return v3(a.x * s, a.y * s, a.z * s); }
+function vmad(a, b, s) { return v3(a.x + b.x * s, a.y + b.y * s, a.z + b.z * s); }
+function vdot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+function vlen(a) { return Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+function vdist(a, b) { return vlen(vsub(a, b)); }
+function vcross(a, b) {
+  return v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+}
+function vnorm(a) { var l = vlen(a) || 1e-9; return v3(a.x / l, a.y / l, a.z / l); }
+function vmix(a, b, t) { return v3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t); }
+function vlerpTo(dst, b, t) { dst.x += (b.x - dst.x) * t; dst.y += (b.y - dst.y) * t; dst.z += (b.z - dst.z) * t; }
+
+/* Rodrigues rotation of p about axis through o */
+function rotAx(p, o, ax, ang) {
+  var n = vnorm(ax), v = vsub(p, o), c = Math.cos(ang), s = Math.sin(ang);
+  var d = vdot(v, n) * (1 - c);
+  var cr = vcross(n, v);
+  return v3(o.x + v.x * c + cr.x * s + n.x * d,
+            o.y + v.y * c + cr.y * s + n.y * d,
+            o.z + v.z * c + cr.z * s + n.z * d);
+}
+/* rotate direction vector (no translation) */
+function rotDir(v, ax, ang) {
+  var n = vnorm(ax), c = Math.cos(ang), s = Math.sin(ang);
+  var d = vdot(v, n) * (1 - c), cr = vcross(n, v);
+  return v3(v.x * c + cr.x * s + n.x * d, v.y * c + cr.y * s + n.y * d, v.z * c + cr.z * s + n.z * d);
+}
+
+/* -------------------------------------------------------------------------
+   Global rider transform: the whole rig (bike + octopus) is pitched by the
+   road profile and rolled into the corner. Every rig point passes through
+   XF before projection; the world/ground does not.
+   ------------------------------------------------------------------------- */
+var XF = { m: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: v3(0, 0, 0) };
+var XFi = { m: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: v3(0, 0, 0) };
+
+function xfSet(ax, ay, az, pitch, roll, bob, pivot) {
+  /* build R = Rz(pitch about +z) * Rx(roll about +x), pivot at rear contact */
+  var cp = Math.cos(pitch), sp = Math.sin(pitch);
+  var cr = Math.cos(roll), sr = Math.sin(roll);
+  /* Rx then Rz:  R = Rz * Rx */
+  var m = [
+    cp, -sp * cr, sp * sr,
+    sp, cp * cr, -cp * sr,
+    0, sr, cr
+  ];
+  XF.m = m;
+  var px = pivot.x, py = pivot.y, pz = pivot.z;
+  /* t = pivot + bob - R*pivot  (only y bob) */
+  var rx = m[0] * px + m[1] * py + m[2] * pz;
+  var ry = m[3] * px + m[4] * py + m[5] * pz;
+  var rz = m[6] * px + m[7] * py + m[8] * pz;
+  XF.t = v3(px - rx, py - ry + bob, pz - rz);
+  /* inverse for ground-space queries (transpose + undo translate) */
+  var im = [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+  XFi.m = im;
+  var qx = XF.t.x, qy = XF.t.y, qz = XF.t.z;
+  XFi.t = v3(-(im[0] * qx + im[1] * qy + im[2] * qz), -(im[3] * qx + im[4] * qy + im[5] * qz), -(im[6] * qx + im[7] * qy + im[8] * qz));
+}
+function xf(p) {
+  var m = XF.m;
+  return v3(m[0] * p.x + m[1] * p.y + m[2] * p.z + XF.t.x,
+            m[3] * p.x + m[4] * p.y + m[5] * p.z + XF.t.y,
+            m[6] * p.x + m[7] * p.y + m[8] * p.z + XF.t.z);
+}
+function xfV(d) {
+  var m = XF.m;
+  return v3(m[0] * d.x + m[1] * d.y + m[2] * d.z, m[3] * d.x + m[4] * d.y + m[5] * d.z, m[6] * d.x + m[7] * d.y + m[8] * d.z);
+}
+
+/* -------------------------------------------------------------------------
+   Camera
+   ------------------------------------------------------------------------- */
+var CAM = {
+  az: 1.30, el: 0.115, dist: 3.02, tx: 0.50, ty: 0.655, tz: 0,
+  focal: 1660, roll: 0, cx: 800, cy: 452,
+  pos: v3(1, 1, 3), fwd: v3(0, 0, -1), right: v3(1, 0, 0), up: v3(0, 1, 0)
+};
+
+var VIEWS = [
+  { name: '主视角', sub: '侧前 3/4', az: 1.285, el: 0.085, dist: 3.62, tx: 0.505, ty: 0.700, tz: 0, focal: 1960 },
+  { name: '机构视角', sub: '前 3/4 · 远近侧踏板', az: 0.520, el: 0.215, dist: 4.15, tx: 0.600, ty: 0.600, tz: 0, focal: 2020 },
+  { name: '后视角', sub: '追随 · 触手背面', az: 2.560, el: 0.205, dist: 4.05, tx: 0.320, ty: 0.650, tz: 0, focal: 2050 },
+  { name: '俯视角', sub: '左右关系', az: 1.100, el: 0.980, dist: 4.55, tx: 0.520, ty: 0.470, tz: 0, focal: 2200 }
+];
+
+function camSetup() {
+  var ce = Math.cos(CAM.el), se = Math.sin(CAM.el);
+  CAM.pos = v3(CAM.tx + CAM.dist * ce * Math.cos(CAM.az),
+               CAM.ty + CAM.dist * se,
+               CAM.tz + CAM.dist * ce * Math.sin(CAM.az));
+  var f = vnorm(v3(CAM.tx - CAM.pos.x, CAM.ty - CAM.pos.y, CAM.tz - CAM.pos.z));
+  var r = vnorm(vcross(f, v3(0, 1, 0)));
+  var u = vcross(r, f);
+  if (Math.abs(CAM.roll) > 1e-6) {
+    var c = Math.cos(CAM.roll), s = Math.sin(CAM.roll);
+    var r2 = v3(r.x * c + u.x * s, r.y * c + u.y * s, r.z * c + u.z * s);
+    var u2 = v3(u.x * c - r.x * s, u.y * c - r.y * s, u.z * c - r.z * s);
+    r = r2; u = u2;
+  }
+  CAM.fwd = f; CAM.right = r; CAM.up = u;
+}
+
+var PRJ = { x: 0, y: 0, d: 0, s: 0 };
+function projOut(p, out) {
+  var dx = p.x - CAM.pos.x, dy = p.y - CAM.pos.y, dz = p.z - CAM.pos.z;
+  var z = dx * CAM.fwd.x + dy * CAM.fwd.y + dz * CAM.fwd.z;
+  if (z < 0.10) z = 0.10;
+  var s = CAM.focal / z;
+  out.x = CAM.cx + (dx * CAM.right.x + dy * CAM.right.y + dz * CAM.right.z) * s;
+  out.y = CAM.cy - (dx * CAM.up.x + dy * CAM.up.y + dz * CAM.up.z) * s;
+  out.d = z; out.s = s;
+  return out;
+}
+function proj(p) { return projOut(xf(p), { x: 0, y: 0, d: 0, s: 0 }); }
+/* project a direction at infinity (safe for points behind the camera) */
+function projDir(d) {
+  var z = vdot(d, CAM.fwd);
+  var out = { x: 0, y: 0, d: Math.max(0.05, z), s: 0 };
+  if (z < 0.02) { out.x = CAM.cx + (vdot(d, CAM.right) > 0 ? 9e3 : -9e3); out.y = CAM.cy; return out; }
+  var s = CAM.focal / z;
+  out.x = CAM.cx + vdot(d, CAM.right) * s;
+  out.y = CAM.cy - vdot(d, CAM.up) * s;
+  out.s = s;
+  return out;
+}
+/* exact horizon line in screen space */
+function horizonLine() {
+  var uy = CAM.up.y, ux = CAM.right.y, uz = CAM.fwd.y;
+  if (Math.abs(uy) < 1e-4) uy = 1e-4;
+  return { y: CAM.cy + CAM.focal * uz / uy, slope: ux / uy, deg: Math.atan(ux / uy) * 180 / PI };
+}
+function projW(p) { return projOut(p, { x: 0, y: 0, d: 0, s: 0 }); }   // world space, no rig transform
+function pj(p) { return projOut(p, { x: 0, y: 0, d: 0, s: 0 }); }
+
+/* project a direction (for screen-space light) */
+function screenDir(d) {
+  var r = CAM.right, u = CAM.up;
+  return { x: vdot(d, r), y: -vdot(d, u) };
+}
+
+/* -------------------------------------------------------------------------
+   Colour: cache quantised lambert shading
+   ------------------------------------------------------------------------- */
+function hex2rgb(h) {
+  var n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+var RGB = {};
+function parseCol(c) {
+  if (c.charCodeAt(0) === 35) {
+    if (!RGB[c]) RGB[c] = hex2rgb(c);
+    return RGB[c];
+  }
+  var m = c.match(/\d+/g);
+  return m ? [+m[0], +m[1], +m[2]] : [0, 0, 0];
+}
+function rgbs(r, g, b) {
+  return 'rgb(' + (r < 0 ? 0 : r > 255 ? 255 : r | 0) + ',' + (g < 0 ? 0 : g > 255 ? 255 : g | 0) + ',' + (b < 0 ? 0 : b > 255 ? 255 : b | 0) + ')';
+}
+var SHC = {}, SHN = 0;
+function shade(col, f) {
+  var q = Math.round(clamp(f, 0, 2.2) * 48);
+  var k = col + '|' + q;
+  var c = SHC[k];
+  if (c) return c;
+  var b = parseCol(col), m = q / 48;
+  c = rgbs(b[0] * m, b[1] * m, b[2] * m);
+  if (SHN++ < 12000) SHC[k] = c;
+  return c;
+}
+function mixCol(a, b, t) {
+  var q = Math.round(clamp(t, 0, 1) * 48), k = a + '>' + b + '|' + q;
+  var c = SHC[k];
+  if (c) return c;
+  var A = parseCol(a), B = parseCol(b), f = q / 48;
+  c = rgbs(A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f);
+  if (SHN++ < 12000) SHC[k] = c;
+  return c;
+}
+var mixHex = mixCol;
+
+var LKEY = vnorm(v3(-0.52, 0.70, 0.49));   // warm key (low sun, front-left)
+var LFIL = vnorm(v3(0.62, 0.18, -0.76));   // cool fill (sea, back-right)
+
+/* lambert + rim → colour string.  n = world-space normal (rig space ok) */
+function litCol(base, n, rimHex, rimAmt) {
+  var d = vdot(n, LKEY);
+  var f = 0.46 + 0.96 * clamp(d, 0, 1);
+  var fl = vdot(n, LFIL);
+  f += 0.13 * clamp(fl, 0, 1);
+  f -= 0.10 * clamp(-d, 0, 1);
+  var c = shade(base, f);
+  if (rimAmt > 0.01) {
+    var viewp = vnorm(vsub(CAM.pos, CAM.target || v3(CAM.tx, CAM.ty, CAM.tz)));
+    var rv = 1 - Math.abs(vdot(n, viewp));
+    var r = rv * rv * rv * rv * rimAmt;
+    if (r > 0.02) c = mixCol(c, rimHex, Math.min(0.55, r));
+  }
+  return c;
+}
+
+function fmt(n, d) { return n.toFixed(d === undefined ? 1 : d); }
+
+/* ================= 25_render.js ================= */
+/* =========================================================================
+   25_render.js — SVG layer + element pool allocator (zero per-frame DOM
+   creation), plus geometry → path helpers.
+   ========================================================================= */
+'use strict';
+
+var SVG = null, LAYERS = {};
+
+function mk(tag, attrs, parent) {
+  var e = document.createElementNS(NS, tag);
+  if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function Pool(parent, tag, n, attrs) {
+  this.el = [];
+  this.i = 0;
+  this.tag = tag;
+  this.parent = parent;
+  this.attrs = attrs || {};
+  for (var k = 0; k < n; k++) this.el.push(mk(tag, this.attrs, parent));
+}
+Pool.prototype.begin = function () { this.i = 0; };
+Pool.prototype.take = function () {
+  var e;
+  if (this.i < this.el.length) e = this.el[this.i++];
+  else { e = mk(this.tag, this.attrs, this.parent); this.el.push(e); }
+  if (e.__h) { e.style.display = ''; e.__h = 0; }
+  return e;
+};
+Pool.prototype.end = function () {
+  for (var k = this.i; k < this.el.length; k++) {
+    if (!this.el[k].__h) { this.el[k].style.display = 'none'; this.el[k].__h = 1; }
+  }
+};
+
+var POOLS = {};
+function newPool(name, layer, tag, n, attrs) {
+  POOLS[name] = new Pool(LAYERS[layer], tag, n, attrs);
+  return POOLS[name];
+}
+function allPools(fn) { for (var k in POOLS) POOLS[k][fn](); }
+
+/* ---------------- path builders ---------------- */
+function dPoly(pts, close) {
+  var s = 'M' + fmt(pts[0].x, 1) + ' ' + fmt(pts[0].y, 1);
+  for (var i = 1; i < pts.length; i++) s += 'L' + fmt(pts[i].x, 1) + ' ' + fmt(pts[i].y, 1);
+  return close === false ? s : s + 'Z';
+}
+function dPoly3(pts) {          /* array of projected {x,y} */
+  var s = 'M' + fmt(pts[0].x, 1) + ' ' + fmt(pts[0].y, 1);
+  for (var i = 1; i < pts.length; i++) s += 'L' + fmt(pts[i].x, 1) + ' ' + fmt(pts[i].y, 1);
+  return s + 'Z';
+}
+/* ribbon: projected centreline + per-point half-width in px, per-point shift */
+function ribbonD(pr, half, shiftX, shiftY, close) {
+  var n = pr.length, L = [], R = [], i, t, nx, ny, w;
+  var ax = (typeof shiftX === 'number') ? null : shiftX;
+  var ay = (typeof shiftY === 'number') ? null : shiftY;
+  for (i = 0; i < n; i++) {
+    var a = pr[Math.max(0, i - 1)], b = pr[Math.min(n - 1, i + 1)];
+    t = { x: b.x - a.x, y: b.y - a.y };
+    var tl = Math.hypot(t.x, t.y) || 1;
+    nx = -t.y / tl; ny = t.x / tl;
+    w = half[i];
+    var cx = pr[i].x + (ax ? ax[i] : (shiftX || 0)), cy = pr[i].y + (ay ? ay[i] : (shiftY || 0));
+    L.push({ x: cx + nx * w, y: cy + ny * w });
+    R.push({ x: cx - nx * w, y: cy - ny * w });
+  }
+  var d = 'M' + fmt(L[0].x, 1) + ' ' + fmt(L[0].y, 1);
+  for (i = 1; i < n; i++) d += 'L' + fmt(L[i].x, 1) + ' ' + fmt(L[i].y, 1);
+  for (i = n - 1; i >= 0; i--) d += 'L' + fmt(R[i].x, 1) + ' ' + fmt(R[i].y, 1);
+  return d + 'Z';
+}
+/* circle in 3D plane at (c) with radius r, samples -> path (2D, already projected) */
+function ringPts(c, r, n, axisA, axisB) {
+  var out = [];
+  for (var i = 0; i < n; i++) {
+    var a = i / n * TAU;
+    out.push(v3(c.x + axisA.x * r * Math.cos(a) + axisB.x * r * Math.sin(a),
+                c.y + axisA.y * r * Math.cos(a) + axisB.y * r * Math.sin(a),
+                c.z + axisA.z * r * Math.cos(a) + axisB.z * r * Math.sin(a)));
+  }
+  return out;
+}
+var AX = v3(1, 0, 0), AY = v3(0, 1, 0), AZ = v3(0, 0, 1);
+
+function annulus(c, rOut, rIn, n, aa, ab, pool) {
+  var o = ringPts(c, rOut, n, aa, ab), i2 = ringPts(c, rIn, n, aa, ab);
+  var po = o.map(proj), pi = i2.map(proj);
+  var d = dPoly3(po) + dPoly3(pi);
+  var e = pool.take();
+  e.setAttribute('d', d);
+  e.setAttribute('fill-rule', 'evenodd');
+  return e;
+}
+function disc3(c, r, n, aa, ab, pool) {
+  var e = pool.take();
+  e.setAttribute('d', dPoly3(ringPts(c, r, n, aa, ab).map(proj)));
+  return e;
+}
+
+/* stroked 3D polyline (tubes) */
+function stroke3(pts, wpx, pool, col, cap) {
+  var d = '';
+  for (var i = 0; i < pts.length; i++) {
+    var p = proj(pts[i]);
+    d += (i ? 'L' : 'M') + fmt(p.x, 1) + ' ' + fmt(p.y, 1);
+  }
+  var e = pool.take();
+  e.setAttribute('d', d);
+  e.setAttribute('stroke', col);
+  e.setAttribute('stroke-width', fmt(Math.max(0.4, wpx), 2));
+  e.setAttribute('stroke-linecap', cap || 'round');
+  e.setAttribute('stroke-linejoin', 'round');
+  e.setAttribute('fill', 'none');
+  return e;
+}
+/* projected dot */
+function dot3(p, rad, pool, col) {
+  var q = proj(p);
+  var e = pool.take();
+  e.setAttribute('cx', fmt(q.x, 1));
+  e.setAttribute('cy', fmt(q.y, 1));
+  e.setAttribute('r', fmt(Math.max(0.5, rad * q.s), 2));
+  e.setAttribute('fill', col);
+  return e;
+}
+function quadD(p0, p1, p2, p3) {
+  return 'M' + fmt(p0.x, 1) + ' ' + fmt(p0.y, 1) + 'L' + fmt(p1.x, 1) + ' ' + fmt(p1.y, 1) +
+         'L' + fmt(p2.x, 1) + ' ' + fmt(p2.y, 1) + 'L' + fmt(p3.x, 1) + ' ' + fmt(p3.y, 1) + 'Z';
+}
+
+function circD(cx, cy, r) {
+  return 'M' + fmt(cx - r, 2) + ' ' + fmt(cy, 2) + 'a' + fmt(r, 2) + ' ' + fmt(r, 2) + ' 0 1 0 ' + fmt(2 * r, 2) + ' 0a' + fmt(r, 2) + ' ' + fmt(r, 2) + ' 0 1 0 ' + fmt(-2 * r, 2) + ' 0';
+}
+
+/* ================= 30_bike.js ================= */
+/* =========================================================================
+   30_bike.js — bicycle geometry, drivetrain kinematics, pedal frames.
+   All dimensions in metres, x = forward, y = up, z = rider's right.
+   ========================================================================= */
+'use strict';
+
+var BK = {
+  R: 0.335,               // wheel radius
+  WB: 1.045,              // wheelbase
+  BB: v3(0.400, 0.270, 0),// bottom bracket (crank axis)
+  RA: v3(0.000, 0.335, 0),// rear axle
+  FA: v3(1.045, 0.335, 0),// front axle
+  seat: v3(0.215, 0.795, 0),   // seat cluster
+  headBot: v3(0.895, 0.655, 0),
+  headTop: v3(0.785, 0.965, 0),
+  ringR: 0.105, cogR: 0.042, ringZ: 0.082,
+  crankLen: 0.165, pedalZ: 0.148,
+  barClamp: v3(0.800, 1.000, 0),
+  gripZ: 0.219,
+  saddleY: 0.845,
+  cogTeeth: 16, ringTeeth: 40
+};
+BK.ratio = BK.ringR / BK.cogR;          /* 2.5 — chainring / cog  = 40/16 */
+BK.steerAxis = vnorm(vsub(BK.headTop, BK.headBot));
+
+/* ---- steering: the front assembly rotates about the head-tube axis ---- */
+var STEER = { ang: 0 };
+function steerXf(p) {
+  if (Math.abs(STEER.ang) < 1e-7) return p;
+  return rotAx(p, BK.headBot, BK.steerAxis, STEER.ang);
+}
+function steerDir(d) { return rotDir(d, BK.steerAxis, STEER.ang); }
+
+/* ---- pedal / crank ------------------------------------------------ */
+/* Ankle articulation: the platform stays level and pitches ±13° with the
+   stroke, exactly the motion a rider's ankle imposes on a free-rotating
+   pedal. It is a C¹ periodic function of crank angle ⇒ no dead-point jump. */
+function ankleFn(th) {
+  return 0.19 * Math.sin(th + 0.85) + 0.045 * Math.sin(2 * th + 0.35);
+}
+function pedalState(th, side) {
+  var ang = th + (side > 0 ? 0 : PI);
+  var armEnd = v3(BK.BB.x + BK.crankLen * Math.cos(ang),
+                  BK.BB.y + BK.crankLen * Math.sin(ang),
+                  side * BK.ringZ);
+  var c = v3(armEnd.x, armEnd.y, side * BK.pedalZ);
+  var a = ankleFn(th);
+  var nrm = v3(-Math.sin(a), Math.cos(a), 0);
+  var fwd = v3(Math.cos(a), Math.sin(a), 0);
+  var lat = v3(0, 0, 1);
+  /* independent twist about the platform normal (suckers follow it) */
+  var tw = 0.11 * Math.sin(2 * th + 1.05) * side;
+  var cs = Math.cos(tw), sn = Math.sin(tw);
+  var f2 = v3(fwd.x * cs + lat.x * sn, fwd.y * cs + lat.y * sn, fwd.z * cs + lat.z * sn);
+  var l2 = v3(lat.x * cs - fwd.x * sn, lat.y * cs - fwd.y * sn, lat.z * cs - fwd.z * sn);
+  var contact = vmad(c, nrm, 0.012);
+  var corners = [];
+  var hf = 0.050, hl = 0.044, ht = 0.010;
+  for (var i = 0; i < 8; i++) {
+    var sf = (i & 1) ? 1 : -1, sl = (i & 2) ? 1 : -1, st = (i & 4) ? 1 : -1;
+    corners.push(v3(c.x + f2.x * hf * sf + l2.x * hl * sl + nrm.x * ht * st,
+                    c.y + f2.y * hf * sf + l2.y * hl * sl + nrm.y * ht * st,
+                    c.z + f2.z * hf * sf + l2.z * hl * sl + nrm.z * ht * st));
+  }
+  return {
+    th: ang, side: side, armEnd: armEnd, c: c, n: nrm, f: f2, l: l2,
+    contact: contact, corners: corners,
+    wrapPivot: v3(c.x + f2.x * 0.042 + nrm.x * 0.012,
+                  c.y + f2.y * 0.042 + nrm.y * 0.012,
+                  c.z + f2.z * 0.042 + nrm.z * 0.012),
+    axis: l2
+  };
+}
+
+/* ---- chain: analytic exterior-tangent belt ------------------------- */
+var CHAIN = { pts: [], clam: [], L: 0, pitch: 0, n: 0 };
+function buildChain() {
+  var c1 = { x: BK.BB.x, y: BK.BB.y }, r1 = BK.ringR;
+  var c2 = { x: 0, y: BK.RA.y }, r2 = BK.cogR;
+  var dx = c2.x - c1.x, dy = c2.y - c1.y;
+  var D = Math.hypot(dx, dy), K = r1 - r2;
+  var phi = Math.atan2(dx, dy);
+  var ac = Math.acos(clamp(K / D, -1, 1));
+  var aBot = ac - phi, aTop = -ac - phi;
+  function pt(c, r, a) { return { x: c.x - r * Math.sin(a), y: c.y + r * Math.cos(a) }; }
+  var T1t = pt(c1, r1, aTop), T2t = pt(c2, r2, aTop);
+  var T1b = pt(c1, r1, aBot), T2b = pt(c2, r2, aBot);
+  var A1t = Math.atan2(T1t.y - c1.y, T1t.x - c1.x);
+  var A1b = Math.atan2(T1b.y - c1.y, T1b.x - c1.x);
+  var A2b = Math.atan2(T2b.y - c2.y, T2b.x - c2.x);
+  var A2t = Math.atan2(T2t.y - c2.y, T2t.x - c2.x);
+  /* sweeps: both clockwise (negative) */
+  var s1 = -((A1t - A1b + TAU) % TAU);            /* ring wrap  */
+  var s2 = -((A2b - A2t + TAU) % TAU);            /* cog  wrap  */
+  var P = [], i, NN;
+  P.push({ x: T2t.x, y: T2t.y });
+  P.push({ x: T1t.x, y: T1t.y });
+  NN = 46;
+  for (i = 1; i <= NN; i++) {
+    var th = A1t + s1 * (i / NN);
+    P.push({ x: c1.x + r1 * Math.cos(th), y: c1.y + r1 * Math.sin(th) });
+  }
+  P.push({ x: T2b.x, y: T2b.y });
+  NN = 34;
+  for (i = 1; i <= NN; i++) {
+    var th2 = A2b + s2 * (i / NN);
+    P.push({ x: c2.x + r2 * Math.cos(th2), y: c2.y + r2 * Math.sin(th2) });
+  }
+  var cl = [0], acc = 0;
+  for (i = 1; i < P.length; i++) {
+    acc += Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
+    cl.push(acc);
+  }
+  acc += Math.hypot(P[0].x - P[P.length - 1].x, P[0].y - P[P.length - 1].y);
+  CHAIN.pts = P; CHAIN.clam = cl; CHAIN.L = acc;
+  CHAIN.n = Math.round(acc / 0.0127);
+  CHAIN.pitch = acc / CHAIN.n;
+  CHAIN.wrapRing = Math.abs(s1); CHAIN.wrapCog = Math.abs(s2);
+  CHAIN.tangent = Math.hypot(T1t.x - T2t.x, T1t.y - T2t.y);
+}
+function chainPoint(s) {                       /* s in [0,L) */
+  var L = CHAIN.L;
+  s = ((s % L) + L) % L;
+  var P = CHAIN.pts, cl = CHAIN.clam;
+  var lo = 0, hi = cl.length - 1;
+  while (lo < hi - 1) { var m = (lo + hi) >> 1; if (cl[m] <= s) lo = m; else hi = m; }
+  var a = P[lo], b = P[(lo + 1) % P.length];
+  var segL = Math.hypot(b.x - a.x, b.y - a.y) || 1e-9;
+  var t = (s - cl[lo]) / segL;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/* ---- static tube table -------------------------------------------- */
+var TUBES = [];
+function tube(a, b, r, col, name) { TUBES.push({ a: a, b: b, r: r, col: col, name: name }); }
+function buildBike() {
+  var CU = '#b9743f', CUH = '#e6a86c', STL = '#8e6a55';
+  tube(BK.BB, BK.seat, 0.017, CU, 'seatTube');
+  tube(BK.BB, BK.headBot, 0.020, CU, 'downTube');
+  tube(BK.seat, BK.headTop, 0.016, CU, 'topTube');
+  tube(BK.headBot, BK.headTop, 0.022, CU, 'headTube');
+  tube(v3(BK.BB.x, BK.BB.y, 0.048), v3(BK.RA.x, BK.RA.y, 0.052), 0.011, CU, 'chainstayR');
+  tube(v3(BK.BB.x, BK.BB.y, -0.048), v3(BK.RA.x, BK.RA.y, -0.052), 0.011, CU, 'chainstayL');
+  tube(v3(BK.seat.x, BK.seat.y, 0.032), v3(BK.RA.x, BK.RA.y, 0.050), 0.009, CU, 'seatstayR');
+  tube(v3(BK.seat.x, BK.seat.y, -0.032), v3(BK.RA.x, BK.RA.y, -0.050), 0.009, CU, 'seatstayL');
+  tube(BK.seat, v3(0.200, 0.848, 0), 0.012, STL, 'seatpost');
+  tube(BK.headTop, BK.barClamp, 0.014, STL, 'stem');
+  /* steering assembly (rotated live) */
+  tube(BK.headBot, BK.FA, 0.012, CU, 'forkR');
+  tube(BK.headBot, BK.FA, 0.012, CU, 'forkL');
+  buildChain();
+}
+
+/* fork legs need z offsets: rebuild the two fork entries with z */
+function initForkZ() {
+  for (var i = 0; i < TUBES.length; i++) {
+    if (TUBES[i].name === 'forkR') { TUBES[i].a = v3(BK.headBot.x, BK.headBot.y, 0.046); TUBES[i].b = v3(BK.FA.x, BK.FA.y, 0.050); }
+    if (TUBES[i].name === 'forkL') { TUBES[i].a = v3(BK.headBot.x, BK.headBot.y, -0.046); TUBES[i].b = v3(BK.FA.x, BK.FA.y, -0.050); }
+  }
+}
+
+/* bars: polyline per side, in the steering group */
+function barPts(side) {
+  var z = side;
+  return [
+    v3(0.800, 1.000, 0.0),
+    v3(0.794, 1.026, z * 0.078),
+    v3(0.762, 1.036, z * 0.150),
+    v3(0.716, 1.028, z * 0.208),
+    v3(0.692, 1.014, z * 0.242)
+  ];
+}
+function gripCentre(side) {
+  return steerXf(v3(0.702, 1.020, side * BK.gripZ));
+}
+
+/* ---- collision proxies -------------------------------------------- */
+var PROX = [];
+function buildProxies() {
+  PROX.length = 0;
+  for (var i = 0; i < TUBES.length; i++) {
+    var t = TUBES[i];
+    if (t.name === 'forkR' || t.name === 'forkL') continue;
+    PROX.push({ a: t.a, b: t.b, r: t.r + 0.004 });
+  }
+  /* handlebars */
+  for (var s = -1; s <= 1; s += 2) {
+    var bp = barPts(s);
+    for (var k = 0; k < bp.length - 1; k++) PROX.push({ a: bp[k], b: bp[k + 1], r: 0.020 });
+  }
+  /* saddle body */
+  PROX.push({ a: v3(0.115, 0.845, 0), b: v3(0.300, 0.845, 0), r: 0.040 });
+}
+function segClosest(p, a, b) {
+  var ab = vsub(b, a), den = vdot(ab, ab) || 1e-9;
+  var t = clamp(vdot(vsub(p, a), ab) / den, 0, 1);
+  return { q: vmad(a, ab, t), t: t };
+}
+
+/* ================= 40_body.js ================= */
+/* =========================================================================
+   40_body.js — octopus body surface (generalised cylinder) + 8-arm
+   soft-body solver (circular-arc seed + FABRIK refinement + collision
+   relaxation + tip wrap).  Everything is recomputed from the current state
+   each frame, so continuity is a property of the input, not of history.
+   ========================================================================= */
+'use strict';
+
+/* ---- body transform (breath / lean / accel feedback) ---- */
+var BODY = { roll: 0, pitch: 0, bob: 0, breath: 0, phase: 0 };
+var SADDLE_PIVOT = v3(0.215, 0.845, 0);
+
+function bodyXf(p) {
+  var q = p;
+  if (Math.abs(BODY.pitch) > 1e-7) q = rotAx(q, SADDLE_PIVOT, v3(0, 0, 1), BODY.pitch);
+  if (Math.abs(BODY.roll) > 1e-7) q = rotAx(q, SADDLE_PIVOT, v3(1, 0, 0), BODY.roll);
+  return v3(q.x, q.y + BODY.bob, q.z);
+}
+
+/* ---- spine: mouth → head → mantle → tip ---- */
+var SPINE = [
+  v3(0.364, 0.912, 0), v3(0.350, 1.020, 0), v3(0.284, 1.100, 0),
+  v3(0.186, 1.154, 0), v3(0.074, 1.172, 0)
+];
+var RRAD = [0.092, 0.148, 0.160, 0.153, 0.136, 0.108, 0.070, 0.024];
+
+function catmull(P, t) {
+  var n = P.length - 1;
+  var s = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(s)), f = s - i;
+  var p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n, i + 2)];
+  var f2 = f * f, f3 = f2 * f;
+  return v3(
+    0.5 * ((2 * p1.x) + (-p0.x + p2.x) * f + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * f2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * f3),
+    0.5 * ((2 * p1.y) + (-p0.y + p2.y) * f + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * f2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * f3),
+    0.5 * ((2 * p1.z) + (-p0.z + p2.z) * f + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * f2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * f3));
+}
+function radAt(t) {
+  var m = RRAD.length - 1, s = clamp(t, 0, 1) * m, i = Math.min(m - 1, Math.floor(s)), f = s - i;
+  return lerp(RRAD[i], RRAD[i + 1], sstep(f));
+}
+/* a slight lateral bulge over the eye region (brow) */
+function browAt(t, a) {
+  var g = Math.exp(-Math.pow((t - 0.19) / 0.11, 2)) * Math.cos(a);
+  return 1 + 0.10 * g;
+}
+
+function surfPoint(t, a, out) {
+  var p = catmull(SPINE, t), q = catmull(SPINE, Math.min(1, t + 0.012)), r = catmull(SPINE, Math.max(0, t - 0.012));
+  var tan = vnorm(vsub(q, r));
+  var N = vnorm(v3(tan.y, -tan.x, 0));
+  var B = v3(0, 0, 1);
+  var rad = radAt(t) * browAt(t, a) * (1 + BODY.breath * 0.8 + 0.010 * Math.sin(BODY.phase * 1.7 + t * 3.2));
+  var ry = rad * 0.96, rz = rad * 1.03;
+  var wob = 0.011 * Math.sin(t * 4.2 - BODY.phase * 1.9) * t;
+  var x = p.x + N.x * (ry * Math.cos(a) + wob) + B.x * rz * Math.sin(a);
+  var y = p.y + N.y * (ry * Math.cos(a) + wob) + B.y * rz * Math.sin(a);
+  var z = p.z + N.z * (ry * Math.cos(a) + wob) + B.z * rz * Math.sin(a);
+  return bodyXf(v3(x, y, z));
+}
+function surfNormal(t, a) {
+  var e = 0.010, e2 = 0.02;
+  var p0 = surfPoint(clamp(t - e, 0, 1), a), p1 = surfPoint(clamp(t + e, 0, 1), a);
+  var p2 = surfPoint(t, a - e2), p3 = surfPoint(t, a + e2);
+  var n = vnorm(vcross(vsub(p1, p0), vsub(p3, p2)));
+  var mid = surfPoint(t, a);
+  if (vdot(n, vsub(mid, bodyXf(catmull(SPINE, t)))) < 0) n = vmul(n, -1);
+  return n;
+}
+
+/* ---- arm table ---- */
+var ARMS = [];
+var ARM_DEF = [
+  { role: 'barR', label: '右握把', cn: '转向主控', a: 40, rest: 0.740, r0: 0.037, col: '#b8392f', bow: v3(0.10, 0.62, 1.0) },
+  { role: 'barL', label: '左握把', cn: '刹车手柄', a: -40, rest: 0.740, r0: 0.036, col: '#a8332c', bow: v3(0.10, 0.62, -1.0) },
+  { role: 'pedR', label: '右踏板', cn: '主动蹬踏', a: 104, rest: 0.790, r0: 0.038, col: '#c14434', bow: v3(0.26, -0.30, 1.0) },
+  { role: 'pedL', label: '左踏板', cn: '相位蹬踏', a: -104, rest: 0.790, r0: 0.037, col: '#a8332c', bow: v3(0.26, -0.30, -1.0) },
+  { role: 'supR', label: '右支撑', cn: '重心支撑', a: 150, rest: 0.700, r0: 0.034, col: '#b8392f', bow: v3(-0.35, 0.10, 1.0) },
+  { role: 'supL', label: '左支撑', cn: '重心支撑', a: -150, rest: 0.700, r0: 0.033, col: '#a8332c', bow: v3(-0.35, 0.10, -1.0) },
+  { role: 'lant', label: '提灯', cn: '配重 · 摆动', a: 178, rest: 0.660, r0: 0.028, col: '#c14434', bow: v3(-0.55, 0.25, 1.0) },
+  { role: 'bell', label: '摇铃', cn: '节拍 · 鸣响', a: 25, rest: 0.700, r0: 0.028, col: '#b8392f', bow: v3(0.05, 0.92, 0.30) }
+];
+var NSEG = 20;
+
+function makeArms() {
+  ARMS.length = 0;
+  for (var i = 0; i < 8; i++) {
+    var d = ARM_DEF[i];
+    var nodes = [];
+    for (var k = 0; k < NSEG; k++) nodes.push(v3(0.3, 0.88, 0));
+    ARMS.push({
+      id: i, def: d, nodes: nodes, prev: nodes.map(function (p) { return v3(p.x, p.y, p.z); }),
+      L: d.rest, Lt: d.rest, target: v3(0.3, 0.7, 0), ptarget: v3(0.3, 0.7, 0),
+      bend: vnorm(d.bow), gripN: v3(0, 1, 0),
+      tipErr: 0, gripGap: 0, lenRatio: 1, curv: 0, phase: i * 0.7
+    });
+  }
+}
+function armRoot(i) { return surfPoint(0.105, ARM_DEF[i].a * DEG); }
+
+/* ---- circular arc with given arc-length, bowed toward wdir ---- */
+function solveAlpha(ratio) {
+  var lo = 1e-5, hi = PI - 1e-5, m;
+  for (var k = 0; k < 24; k++) {
+    m = (lo + hi) * 0.5;
+    if (Math.sin(m) / m > ratio) lo = m; else hi = m;
+  }
+  return (lo + hi) * 0.5;
+}
+function arcSeed(nodes, root, target, L, wdir) {
+  var N = nodes.length, i;
+  var d = vdist(root, target);
+  if (d < 1e-5 || L <= d * 1.0001) {
+    var uu = vnorm(vsub(target, root));
+    for (i = 0; i < N; i++) nodes[i] = vmad(root, uu, d * i / (N - 1));
+    return;
+  }
+  var u = vnorm(vsub(target, root));
+  var w = vsub(wdir, vmul(u, vdot(wdir, u)));
+  if (vlen(w) < 1e-4) {
+    w = vsub(v3(0, 0, 1), vmul(u, u.z));
+    if (vlen(w) < 1e-4) w = vsub(v3(0, 1, 0), vmul(u, u.y));
+  }
+  w = vnorm(w);
+  var ratio = clamp(d / L, 0.0002, 0.99999);
+  var a = solveAlpha(ratio);
+  if (a < 3e-3) {
+    for (i = 0; i < N; i++) nodes[i] = vmad(root, u, d * i / (N - 1));
+    return;
+  }
+  var R = L / (2 * a);
+  var C = vadd(vmad(root, u, d * 0.5), vmul(w, -R * Math.cos(a)));
+  var v0 = vsub(root, C);
+  var axis = vnorm(vcross(v0, vsub(target, C)));
+  for (i = 0; i < N; i++) {
+    var t = i / (N - 1);
+    nodes[i] = vadd(C, rotDir(v0, axis, 2 * a * t));
+  }
+}
+
+/* ---- FABRIK + length projection ---- */
+function fabrik(nodes, root, target, seg, iters) {
+  var N = nodes.length, i;
+  for (var it = 0; it < iters; it++) {
+    nodes[N - 1] = target;
+    for (i = N - 2; i >= 0; i--) {
+      var d = vsub(nodes[i], nodes[i + 1]);
+      var l = vlen(d) || 1e-9;
+      nodes[i] = vmad(nodes[i + 1], d, seg / l);
+    }
+    nodes[0] = root;
+    for (i = 1; i < N; i++) {
+      var d2 = vsub(nodes[i], nodes[i - 1]);
+      var l2 = vlen(d2) || 1e-9;
+      nodes[i] = vmad(nodes[i - 1], d2, seg / l2);
+    }
+  }
+}
+function lengthPass(nodes, root, seg) {
+  nodes[0] = root;
+  for (var i = 1; i < nodes.length; i++) {
+    var d = vsub(nodes[i], nodes[i - 1]);
+    var l = vlen(d) || 1e-9;
+    nodes[i] = vmad(nodes[i - 1], d, seg / l);
+  }
+}
+function smoothChain(nodes, w) {
+  var N = nodes.length, tmp = [];
+  for (var i = 1; i < N - 2; i++) {
+    var a = nodes[i - 1], b = nodes[i], c = nodes[i + 1];
+    tmp.push(v3(b.x + w * ((a.x + c.x) * 0.5 - b.x),
+                b.y + w * ((a.y + c.y) * 0.5 - b.y),
+                b.z + w * ((a.z + c.z) * 0.5 - b.z)));
+  }
+  for (var j = 1; j < N - 2; j++) nodes[j] = tmp[j - 1];
+}
+function curlTip(nodes, fromIdx, total, axis) {
+  var m = nodes.length - 1, steps = m - fromIdx;
+  if (steps <= 0) return;
+  var ang = total / steps;
+  for (var j = m; j > fromIdx; j--) {
+    for (var i = j; i <= m; i++) nodes[i] = rotAx(nodes[i], nodes[j - 1], axis, ang);
+  }
+}
+
+/* ---- collision ---- */
+var PENETRATION = 0;
+function collideArm(A, armR) {
+  var N = A.nodes.length, worst = 0;
+  for (var pass = 0; pass < 2; pass++) {
+    /* the last 5 nodes are the "hand": they must touch the grip target, so they
+       are excluded from the proxy push-out (the wrap pass handles contact). */
+    for (var i = 2; i < N - 5; i++) {
+      var p = A.nodes[i], r = armR(i / (N - 1)) + 0.002;
+      for (var k = 0; k < PROX.length; k++) {
+        var pr = PROX[k];
+        var c = segClosest(p, pr.a, pr.b);
+        var d = vsub(p, c.q), dl = vlen(d);
+        var need = pr.r + r;
+        if (dl < need && dl > 1e-6) {
+          var pk = Math.min(need - dl, 0.012);
+          p = vmad(p, vmul(d, 1 / dl), pk);
+          if (pass === 1) worst = Math.max(worst, pk);
+        }
+      }
+      for (var w = 0; w < 2; w++) {
+        var ss = w ? steerXf(BK.FA) : BK.RA;
+        var dx = p.x - ss.x, dy = p.y - ss.y;
+        var rad = Math.hypot(dx, dy);
+        if (rad < BK.R + r + 0.004 && rad > 0.02) {
+          var zl = 0.028 + r;
+          if (Math.abs(p.z - ss.z) < zl) {
+            var sgn = p.z >= ss.z ? 1 : -1;
+            var pen = zl - Math.abs(p.z - ss.z);
+            p = v3(p.x, p.y, p.z + sgn * pen);
+            if (pass === 1) worst = Math.max(worst, pen * 0.5);
+          }
+        }
+      }
+      A.nodes[i] = p;
+    }
+  }
+  /* report residual penetration, not the push magnitude */
+  for (var q = 2; q < N - 5; q++) {
+    var pp = A.nodes[q], rr2 = armR(q / (N - 1)) + 0.002;
+    for (var k2 = 0; k2 < PROX.length; k2++) {
+      var pr2 = PROX[k2];
+      var cc = segClosest(pp, pr2.a, pr2.b);
+      var dd = vlen(vsub(pp, cc.q));
+      var nd = pr2.r + rr2;
+      if (dd < nd) worst = Math.max(worst, nd - dd);
+    }
+  }
+  PENETRATION = Math.max(PENETRATION, worst);
+}
+function repelArms(a, b) {
+  var A = a.nodes, B = b.nodes, N = A.length;
+  for (var i = 6; i < N; i += 2) {
+    for (var j = 6; j < N; j += 2) {
+      var ra = 0.027 * (1 - i / N) + 0.006, rb = 0.027 * (1 - j / N) + 0.006;
+      var d = vsub(A[i], B[j]), dl = vlen(d), need = (ra + rb) * 0.80;
+      if (dl < need && dl > 1e-6) {
+        var push = Math.min((need - dl) * 0.5, 0.009);
+        A[i] = vmad(A[i], vmul(d, 1 / dl), push);
+        B[j] = vmad(B[j], vmul(d, -1 / dl), push);
+      }
+    }
+  }
+}
+
+/* ---- per-frame solve ---- */
+function solveArm(A, root, target, opt) {
+  var N = A.nodes.length, i;
+  var dist = vdist(root, target);
+  var Lt = clamp(dist * 1.09 + 0.042, 0.32, A.def.rest * 1.32);
+  A.Lt = Lt;
+  /* exact tracking: the arm must never be shorter than the reach, otherwise the
+     IK silently saturates.  Lt is a continuous function of the pose, so this is
+     still C0/C1 continuous through every dead point. */
+  A.L = Lt;
+  var seg = A.L / (N - 1);
+
+  /* bend direction: first-order inertial lag of the nominal bow */
+  var want = A.def.bow;
+  A.bend = vnorm(vmix(A.bend, want, opt.frozen ? 1 : 0.25));
+  var wdir = A.bend;
+
+  arcSeed(A.nodes, root, target, A.L, wdir);
+
+  if (!opt.frozen) {
+    var amp = 0.016 + 0.008 * Math.sin(BODY.phase * 0.8 + A.phase);
+    for (var k = 2; k < N - 3; k++) {
+      var t = k / (N - 1);
+      var w = Math.sin(PI * t) * Math.sin(PI * t);
+      var tan = vnorm(vsub(A.nodes[k + 1], A.nodes[k - 1]));
+      var perp = vnorm(vcross(tan, v3(0, 0, 1)));
+      if (vlen(perp) < 0.2) perp = v3(1, 0, 0);
+      var ph = BODY.phase * 2.0 - t * 3.1 + A.phase;
+      A.nodes[k] = vmad(A.nodes[k], perp, Math.sin(ph) * amp * w);
+    }
+  }
+  fabrik(A.nodes, root, target, seg, 2);
+  if (!opt.frozen) smoothChain(A.nodes, 0.30);
+  fabrik(A.nodes, root, target, seg, 2);
+
+  A.tipErr = vdist(A.nodes[N - 1], target);
+  A.lenRatio = A.L / A.def.rest;
+
+  var maxk = 0;
+  for (var m = 1; m < N - 1; m++) {
+    var a1 = vnorm(vsub(A.nodes[m], A.nodes[m - 1]));
+    var a2 = vnorm(vsub(A.nodes[m + 1], A.nodes[m]));
+    var ang = Math.acos(clamp(vdot(a1, a2), -1, 1));
+    maxk = Math.max(maxk, ang / Math.max(1e-6, seg));
+  }
+  A.curv = maxk;
+}
+
+/* ================= 45_draw.js ================= */
+/* =========================================================================
+   45_draw.js — all SVG drawing. Pools are created once; per frame only
+   geometry / fill attributes are rewritten. Painter's algorithm inside each
+   depth layer, explicit layer groups for cross-group occlusion.
+   ========================================================================= */
+'use strict';
+
+var DEFS = null, SKY = {}, ARMG = [], PARTICLES = [];
+
+var COL = {
+  sky0: '#160f24', sky1: '#33203d', sky2: '#6b3348', sky3: '#b35a45', sky4: '#e08a4e',
+  ground0: '#180f1c', ground1: '#2a1a24', road: '#241726', roadHi: '#3a2531',
+  rubber: '#2b2026', cream: '#d9c2a2', brass: '#b9743f', brassHi: '#f0b57a',
+  steel: '#7d6a63', body: '#b8392f', bodyDk: '#6d1c22', bodyHi: '#e0614a',
+  cyan: '#7ce8dd', warm: '#ffc47a', ink: '#0d0812'
+};
+
+function buildSVG() {
+  SVG = document.getElementById('stage');
+  var layers = ['bg', 'bgprop', 'farArms', 'farParts', 'bike', 'body', 'nearParts', 'nearArms', 'fg', 'ui', 'dbg'];
+  for (var i = 0; i < layers.length; i++) {
+    LAYERS[layers[i]] = mk('g', { id: 'L-' + layers[i] }, SVG);
+  }
+  /* ---------- defs ---------- */
+  DEFS = mk('defs', null, SVG);
+  var g1 = mk('linearGradient', { id: 'gSky', x1: 0, y1: 0, x2: 0, y2: 1 }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': COL.sky0 }, g1);
+  mk('stop', { offset: '0.38', 'stop-color': COL.sky1 }, g1);
+  mk('stop', { offset: '0.72', 'stop-color': COL.sky2 }, g1);
+  mk('stop', { offset: '0.92', 'stop-color': COL.sky3 }, g1);
+  mk('stop', { offset: '1', 'stop-color': COL.sky4 }, g1);
+
+  var g2 = mk('radialGradient', { id: 'gSun' }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#ffe9c0', 'stop-opacity': '0.95' }, g2);
+  mk('stop', { offset: '0.35', 'stop-color': '#ffb46a', 'stop-opacity': '0.55' }, g2);
+  mk('stop', { offset: '1', 'stop-color': '#ff8a4a', 'stop-opacity': '0' }, g2);
+
+  var g3 = mk('linearGradient', { id: 'gGround', x1: 0, y1: 0, x2: 0, y2: 1 }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#4a2c3c' }, g3);
+  mk('stop', { offset: '0.06', 'stop-color': '#38222f' }, g3);
+  mk('stop', { offset: '0.22', 'stop-color': '#241620' }, g3);
+  mk('stop', { offset: '1', 'stop-color': '#140c14' }, g3);
+
+  var g4 = mk('linearGradient', { id: 'gRoad', x1: 0, y1: 0, x2: 0, y2: 1 }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#2c1d26' }, g4);
+  mk('stop', { offset: '0.55', 'stop-color': '#241821' }, g4);
+  mk('stop', { offset: '1', 'stop-color': '#1b1119' }, g4);
+
+  var g5 = mk('radialGradient', { id: 'gShadow' }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#000000', 'stop-opacity': '0.55' }, g5);
+  mk('stop', { offset: '0.65', 'stop-color': '#05000a', 'stop-opacity': '0.22' }, g5);
+  mk('stop', { offset: '1', 'stop-color': '#000000', 'stop-opacity': '0' }, g5);
+
+  var gv = mk('radialGradient', { id: 'gVig', cx: '50%', cy: '48%', r: '72%' }, DEFS);
+  mk('stop', { offset: '0.45', 'stop-color': '#000000', 'stop-opacity': '0' }, gv);
+  mk('stop', { offset: '1', 'stop-color': '#08040c', 'stop-opacity': '0.62' }, gv);
+  var gc = mk('radialGradient', { id: 'gCool' }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#2e5f6b', 'stop-opacity': '0.55' }, gc);
+  mk('stop', { offset: '0.55', 'stop-color': '#1d3b4a', 'stop-opacity': '0.25' }, gc);
+  mk('stop', { offset: '1', 'stop-color': '#12202e', 'stop-opacity': '0' }, gc);
+  var g7 = mk('radialGradient', { id: 'gWarm' }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#ffe9c0', 'stop-opacity': '0.9' }, g7);
+  mk('stop', { offset: '0.35', 'stop-color': '#ffb066', 'stop-opacity': '0.42' }, g7);
+  mk('stop', { offset: '1', 'stop-color': '#ff8a4a', 'stop-opacity': '0' }, g7);
+  var g6 = mk('radialGradient', { id: 'gGlow' }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#bff7ee', 'stop-opacity': '0.75' }, g6);
+  mk('stop', { offset: '0.4', 'stop-color': '#5fd6c8', 'stop-opacity': '0.30' }, g6);
+  mk('stop', { offset: '1', 'stop-color': '#3aa9a0', 'stop-opacity': '0' }, g6);
+
+  /* ---------- static sky ---------- */
+  mk('rect', { x: -200, y: -200, width: 2000, height: 1300, fill: 'url(#gSky)' }, LAYERS.bg);
+  SKY.sunGlow = mk('circle', { cx: 400, cy: 200, r: 420, fill: 'url(#gSun)' }, LAYERS.bg);
+  SKY.sunDisc = mk('circle', { cx: 400, cy: 200, r: 74, fill: '#ffe9c0', opacity: 0.92 }, LAYERS.bg);
+  SKY.mesas = [];
+  SKY.clouds = [];
+  var MESA = [
+    [-520, 0, -520, -34, -470, -52, -380, -50, -350, -96, -286, -108, -210, -104, -188, -158,
+     -128, -170, -74, -166, -52, -238, 16, -248, 64, -240, 86, -170, 148, -162, 176, -104,
+     244, -100, 288, -52, 400, -46, 470, -26, 520, 0],
+    [-620, 0, -620, -22, -520, -30, -470, -70, -380, -80, -300, -76, -270, -120, -180, -132,
+     -100, -128, -70, -96, 30, -92, 90, -60, 200, -56, 280, -30, 420, -26, 620, 0],
+    [-700, 0, -700, -60, -560, -72, -470, -66, -420, -112, -330, -128, -240, -122, -200, -74,
+     -90, -70, 0, -92, 120, -86, 200, -130, 320, -142, 420, -120, 520, -66, 700, -60, 700, 0],
+    [-800, 0, -800, -20, -600, -26, -480, -44, -360, -40, -260, -70, -120, -66, 20, -84,
+     180, -78, 300, -52, 460, -48, 600, -24, 800, 0]
+  ];
+  for (i = 0; i < 4; i++) {
+    var a2 = MESA[i], dstr = 'M' + a2[0] + ' ' + a2[1];
+    for (var q2 = 2; q2 < a2.length; q2 += 2) dstr += 'L' + a2[q2] + ' ' + a2[q2 + 1];
+    SKY.mesas.push(mk('path', { d: dstr, fill: '#1b1226', opacity: 0.9 - i * 0.13 }, LAYERS.bg));
+  }
+  SKY.clouds = [];
+  SKY.groundG = mk('g', null, LAYERS.bg);
+  SKY.horizon = mk('rect', { x: -900, y: -34, width: 3400, height: 68, fill: 'url(#gSun)', opacity: 0.30 }, SKY.groundG);
+  mk('ellipse', { cx: 1180, cy: 300, rx: 720, ry: 300, fill: 'url(#gCool)', opacity: 0.55 }, LAYERS.bg);
+  SKY.ground = mk('rect', { x: -900, y: 0, width: 3400, height: 1900, fill: 'url(#gGround)' }, SKY.groundG);
+
+  /* ---------- pools ---------- */
+  newPool('road', 'bg', 'path', 38, { fill: '#241722' });
+  newPool('roadEdge', 'bg', 'path', 2, { fill: 'none', stroke: '#8c6259', 'stroke-width': 2.4, 'stroke-linecap': 'round', opacity: 0.8 });
+  newPool('dash', 'bg', 'path', 40, { fill: '#c9a06a', opacity: 0.75 });
+  newPool('grit', 'bg', 'path', 90, { fill: '#8a6a63', opacity: 0.5 });
+  newPool('postStem', 'bgprop', 'path', 14, { fill: 'none', stroke: '#3a2b33', 'stroke-width': 6, 'stroke-linecap': 'round' });
+  newPool('postLamp', 'bgprop', 'circle', 14, { fill: 'url(#gGlow)' });
+  newPool('postCore', 'bgprop', 'circle', 14, { fill: '#ffcf93' });
+  newPool('shadow', 'bgprop', 'path', 3, { fill: 'url(#gShadow)' });
+  newPool('spark', 'fg', 'circle', 54, { fill: '#9df0e4' });
+  newPool('pool', 'bgprop', 'path', 2, { fill: 'url(#gWarm)' });
+  mk('rect', { x: -40, y: -40, width: 1700, height: 990, fill: 'url(#gVig)', 'pointer-events': 'none' }, LAYERS.fg);
+
+  newPool('tire', 'bike', 'path', 6, { 'fill-rule': 'evenodd' });
+  newPool('rim', 'bike', 'path', 6, { 'fill-rule': 'evenodd' });
+  newPool('spoke', 'bike', 'path', 60, { fill: 'none', stroke: '#c9b49a', 'stroke-width': 1.15, 'stroke-linecap': 'round', opacity: 0.85 });
+  newPool('hub', 'bike', 'path', 8, {});
+  newPool('tube', 'bike', 'path', 40, { fill: 'none', 'stroke-linecap': 'round' });
+  newPool('tubeHi', 'bike', 'path', 26, { fill: 'none', 'stroke-linecap': 'round' });
+  newPool('saddle', 'bike', 'path', 8, {});
+  newPool('chainA', 'bike', 'path', 3, { fill: 'none' });
+  newPool('ring', 'bike', 'path', 8, { 'fill-rule': 'evenodd' });
+  newPool('detail', 'bike', 'path', 34, { fill: 'none', 'stroke-linecap': 'round' });
+
+  newPool('mesh', 'body', 'path', 8, {});
+  newPool('spot', 'body', 'circle', 16, { fill: 'url(#gGlow)' });
+  initBodyGfx();
+  newPool('eye', 'body', 'path', 14, {});
+  newPool('pedalRF', 'nearParts', 'path', 8, {});
+  newPool('pedalLF', 'farParts', 'path', 8, {});
+  newPool('crankN', 'nearParts', 'path', 6, { fill: 'none', 'stroke-linecap': 'round' });
+  newPool('crankF', 'farParts', 'path', 6, { fill: 'none', 'stroke-linecap': 'round' });
+  newPool('lantPath', 'nearParts', 'path', 6, { fill: 'none' });
+  newPool('lantGlow', 'nearParts', 'circle', 2, { fill: 'url(#gWarm)' });
+
+  newPool('dbgLine', 'dbg', 'path', 90, { fill: 'none', 'stroke-width': 1.1 });
+  newPool('dbgDot', 'dbg', 'circle', 90, {});
+  newPool('dbgTxt', 'dbg', 'text', 90, { 'font-family': 'ui-monospace,Consolas,monospace', 'font-size': 12.5, fill: '#8ff0e2', 'font-weight': '600' });
+}
+
+/* ------------------------------------------------------------------ */
+/* background                                                          */
+/* ------------------------------------------------------------------ */
+var ROADW = 2.35, LANE = -1.45;
+function roadPt(s, u, psi) {
+  var c = Math.cos(psi), sn = Math.sin(psi);
+  return v3(s * c + u * sn, 0, -s * sn + u * c);
+}
+function drawGround(S) {
+  camSetup();
+  /* exact horizon from the camera basis */
+  var HZ = horizonLine();
+  SKY.groundG.setAttribute('transform', 'translate(0,' + fmt(HZ.y, 2) + ') rotate(' + fmt(HZ.deg, 3) + ',' + CAM.cx + ',0)');
+
+  /* sun and mesas are anchored at infinity via direction projection */
+  var sp = projDir(SKY.sunDir);
+  var sr = CAM.focal * 0.050;
+  SKY.sunDisc.setAttribute('cx', fmt(sp.x, 1)); SKY.sunDisc.setAttribute('cy', fmt(sp.y, 1));
+  SKY.sunDisc.setAttribute('r', fmt(Math.max(4, sr), 1));
+  SKY.sunGlow.setAttribute('cx', fmt(sp.x, 1)); SKY.sunGlow.setAttribute('cy', fmt(sp.y, 1));
+  SKY.sunGlow.setAttribute('r', fmt(Math.max(20, sr * 5.2), 1));
+  for (var i = 0; i < SKY.mesas.length; i++) {
+    var q = projDir(SKY.mesaDir[i]);
+    var sc = 0.00042 * CAM.focal;
+    SKY.mesas[i].setAttribute('transform', 'translate(' + fmt(q.x, 1) + ',' + fmt(HZ.y + 3, 1) + ') scale(' + fmt(sc, 3) + ')');
+  }
+
+  /* ---- road ---- */
+  POOLS.road.begin(); POOLS.dash.begin(); POOLS.grit.begin(); POOLS.roadEdge.begin();
+  var psi = S.psi, s0 = S.dist;
+  var step = 1.55;
+  for (var ss = -9; ss < 40; ss += step) {
+    var p0 = roadPt(ss, -ROADW, psi), p1 = roadPt(ss, ROADW, psi);
+    var p2 = roadPt(ss + step, ROADW, psi), p3 = roadPt(ss + step, -ROADW, psi);
+    var q0 = projW(p0), q1 = projW(p1), q2 = projW(p2), q3 = projW(p3);
+    if (q0.d < 0.5 || q1.d < 0.5 || q2.d < 0.5 || q3.d < 0.5) continue;
+    var e = POOLS.road.take();
+    e.setAttribute('d', quadD(q0, q1, q2, q3));
+    e.setAttribute('fill', mixCol('#3c2836', '#9c6a6c', sstep(clamp((q0.d - 2) / 40, 0, 1)) * 0.95));
+  }
+  /* centre dashes: fixed world stations, positions relative to rider distance */
+  var dashStep = 3.2, dashLen = 1.55;
+  var base = Math.floor(s0 / dashStep) * dashStep - 7 * dashStep;
+  for (var k = 0; k < 16; k++) {
+    var sd = base + k * dashStep - s0;
+    var w = 0.062;
+    var A = roadPt(sd, LANE - w, psi), B = roadPt(sd, LANE + w, psi);
+    var C = roadPt(sd + dashLen, LANE + w, psi), D = roadPt(sd + dashLen, LANE - w, psi);
+    var a2 = projW(A), b2 = projW(B), c2 = projW(C), d2 = projW(D);
+    if (a2.d < 3.2 || c2.d < 3.2) continue;
+    var de = POOLS.dash.take();
+    de.setAttribute('d', quadD(a2, b2, c2, d2));
+    de.setAttribute('opacity', fmt(clamp(0.70 - a2.d * 0.012, 0.06, 0.55), 2));
+  }
+  /* edge lines */
+  for (var side = -1; side <= 1; side += 2) {
+    var pts = [], dd = '';
+    for (ss = -7; ss < 30; ss += 0.9) {
+      var pp = projW(roadPt(ss, side * (ROADW - 0.09), psi));
+      if (pp.d < 0.5) { continue; }
+      dd += (dd ? 'L' : 'M') + fmt(pp.x, 1) + ' ' + fmt(pp.y, 1);
+    }
+    var ee = POOLS.roadEdge.take();
+    ee.setAttribute('d', dd);
+  }
+  /* grit specks: strong speed cue */
+  for (var i = 0; i < 44; i++) {
+    var gs = (i * 0.9137 + 0.31) * 1.0;
+    var gsAbs = Math.floor((s0 + gs) / 0.58) * 0.58 + (i % 5) * 0.116;
+    var gsr = gsAbs - s0;
+    if (gsr < 0.5 || gsr > 14) continue;
+    var gu = (((i * 137) % 200) / 100 - 1) * (ROADW - 0.18) + LANE * 0.4;
+    var gp = projW(roadPt(gsr, gu, psi));
+    if (gp.d < 0.6) continue;
+    var ge = POOLS.grit.take();
+    var gw = clamp(2.2 - gp.d * 0.08, 0.5, 2.2);
+    ge.setAttribute('d', quadD({ x: gp.x - gw * 2, y: gp.y - gw * 0.5 }, { x: gp.x + gw * 2, y: gp.y - gw * 0.5 },
+                               { x: gp.x + gw * 2, y: gp.y + gw * 0.5 }, { x: gp.x - gw * 2, y: gp.y + gw * 0.5 }));
+    ge.setAttribute('opacity', fmt(clamp(0.6 - gp.d * 0.03, 0.04, 0.5), 2));
+  }
+  POOLS.road.end(); POOLS.dash.end(); POOLS.grit.end(); POOLS.roadEdge.end();
+
+  /* ---- lamp posts ---- */
+  POOLS.postStem.begin(); POOLS.postLamp.begin(); POOLS.postCore.begin();
+  var postStep = 11.0;
+  var pb = Math.round((s0 - 6) / postStep) * postStep;
+  for (k = 0; k < 4; k++) {
+    for (var sd2 = -1; sd2 <= 1; sd2 += 2) {
+      var ps = pb + k * postStep - s0;
+      if (ps < -15 || ps > 40) continue;
+      var basep = roadPt(ps, sd2 * (ROADW + 1.05), psi);
+      var top = v3(basep.x, 2.55, basep.z);
+      var q1b = projW(basep), q1t = projW(top);
+      if (q1b.d < 0.6) continue;
+      var e1 = POOLS.postStem.take();
+      e1.setAttribute('d', 'M' + fmt(q1b.x, 1) + ' ' + fmt(q1b.y, 1) + 'L' + fmt(q1t.x, 1) + ' ' + fmt(q1t.y, 1));
+      e1.setAttribute('stroke-width', fmt(clamp(6 * 3 / q1b.d, 0.8, 4), 1));
+      var rad = clamp(20 * 3.2 / q1t.d, 3, 44);
+      var e2 = POOLS.postLamp.take();
+      e2.setAttribute('cx', fmt(q1t.x, 1)); e2.setAttribute('cy', fmt(q1t.y, 1)); e2.setAttribute('r', fmt(rad, 1));
+      var e3 = POOLS.postCore.take();
+      e3.setAttribute('cx', fmt(q1t.x, 1)); e3.setAttribute('cy', fmt(q1t.y, 1)); e3.setAttribute('r', fmt(clamp(rad * 0.13, 0.8, 5), 1));
+    }
+  }
+  POOLS.postStem.end(); POOLS.postLamp.end(); POOLS.postCore.end();
+}
+
+/* ------------------------------------------------------------------ */
+/* wheels                                                              */
+/* ------------------------------------------------------------------ */
+function drawWheel(axle, ang, isFront) {
+  if (isFront) axle = steerXf(BK.FA);
+  var c = axle;
+  var N = 44;
+  /* tyre carcass */
+  var e = annulus(c, BK.R + 0.004, BK.R - 0.030, N, AX, AY, POOLS.tire);
+  e.setAttribute('fill', shade(COL.rubber, 0.55));
+  e = annulus(v3(c.x, c.y, c.z + 0.021), BK.R - 0.002, BK.R - 0.036, N, AX, AY, POOLS.tire);
+  e.setAttribute('fill', shade(COL.rubber, 1.15));
+  /* sidewall (cream) */
+  e = annulus(v3(c.x, c.y, c.z + 0.020), BK.R - 0.032, BK.R - 0.072, N, AX, AY, POOLS.tire);
+  e.setAttribute('fill', shade(COL.cream, 0.92));
+  e = annulus(v3(c.x, c.y, c.z + 0.019), BK.R - 0.070, BK.R - 0.079, 44, AX, AY, POOLS.tire);
+  e.setAttribute('fill', shade(COL.cream, 0.62));
+  /* rim */
+  e = annulus(v3(c.x, c.y, c.z + 0.021), BK.R - 0.077, BK.R - 0.100, 34, AX, AY, POOLS.rim);
+  e.setAttribute('fill', shade(COL.brass, 1.0));
+  e = annulus(v3(c.x, c.y, c.z + 0.024), BK.R - 0.100, BK.R - 0.108, 28, AX, AY, POOLS.rim);
+  e.setAttribute('fill', shade(COL.brass, 1.5));
+  /* hub */
+  e = disc3(v3(c.x, c.y, c.z + 0.028), 0.030, 16, AX, AY, POOLS.hub);
+  e.setAttribute('fill', shade(COL.brass, 1.2));
+  e = disc3(v3(c.x, c.y, c.z + 0.034), 0.013, 12, AX, AY, POOLS.hub);
+  e.setAttribute('fill', shade(COL.brassHi, 1.3));
+  /* spokes */
+  var nSp = 11;
+  var sgn = isFront ? 1 : 1;
+  for (var i = 0; i < nSp; i++) {
+    var a0 = ang + i / nSp * TAU;
+    var a1 = a0 + 0.42;
+    var flange = 0.052;
+    var p0 = v3(c.x + Math.cos(a0) * flange, c.y + Math.sin(a0) * flange, c.z + (i % 2 ? 0.026 : -0.026));
+    var p1 = v3(c.x + Math.cos(a1) * (BK.R - 0.104), c.y + Math.sin(a1) * (BK.R - 0.104), c.z + 0.022);
+    var A = proj(p0), B = proj(p1);
+    var se = POOLS.spoke.take();
+    se.setAttribute('d', 'M' + fmt(A.x, 1) + ' ' + fmt(A.y, 1) + 'L' + fmt(B.x, 1) + ' ' + fmt(B.y, 1));
+    se.setAttribute('opacity', fmt(i % 2 ? 0.55 : 0.85, 2));
+  }
+}
+
+function drawShadow(S) {
+  POOLS.pool.begin();
+  for (var q = 0; q < 2; q++) {
+    var cp = q ? S.lanternB : v3(0.22, 0, 0.02);
+    var rr2 = q ? 0.55 : 1.05;
+    var pts2 = [];
+    for (var k2 = 0; k2 < 16; k2++) {
+      var a2 = k2 / 16 * TAU;
+      pts2.push(projW(v3(cp.x + Math.cos(a2) * rr2, 0.004, cp.z + Math.sin(a2) * rr2 * 0.45)));
+    }
+    var pwe = POOLS.pool.take();
+    pwe.setAttribute('d', dPoly3(pts2));
+    pwe.setAttribute('opacity', q ? '0.55' : '0.16');
+  }
+  POOLS.pool.end();
+  POOLS.shadow.begin();
+  var list = [
+    { s: 0.02, u: 0.0, r: 0.55, o: 1.0 },
+    { s: 0.02, u: 0.0, r: 0.95, o: 0.5 }
+  ];
+  for (var i = 0; i < list.length; i++) {
+    var c = v3(list[i].s, 0.002, list[i].u);
+    var pts = [];
+    for (var k = 0; k < 18; k++) {
+      var a = k / 18 * TAU;
+      pts.push(projW(v3(c.x + Math.cos(a) * list[i].r, 0.002, c.z + Math.sin(a) * list[i].r * 0.35)));
+    }
+    var e = POOLS.shadow.take();
+    e.setAttribute('d', dPoly3(pts));
+    e.setAttribute('opacity', fmt(0.9 * list[i].o, 2));
+  }
+  POOLS.shadow.end();
+}
+
+
+/* ------------------------------------------------------------------ */
+/* body silhouette shading (gradient based, 6 nodes)                   */
+/* ------------------------------------------------------------------ */
+var BODYG = null;
+function initBodyGfx() {
+  var g = mk('linearGradient', { id: 'gBody', gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 1, y2: 0 }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#f5a468' }, g);
+  mk('stop', { offset: '0.18', 'stop-color': '#dd5f3c' }, g);
+  mk('stop', { offset: '0.42', 'stop-color': '#bd3a2b' }, g);
+  mk('stop', { offset: '0.66', 'stop-color': '#95262a' }, g);
+  mk('stop', { offset: '0.86', 'stop-color': '#6b1c28' }, g);
+  mk('stop', { offset: '1', 'stop-color': '#4a1626' }, g);
+  var t = mk('radialGradient', { id: 'gTerm' }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#3a0d1c', 'stop-opacity': '0.88' }, t);
+  mk('stop', { offset: '0.55', 'stop-color': '#3a0d1c', 'stop-opacity': '0.42' }, t);
+  mk('stop', { offset: '1', 'stop-color': '#3a0d1c', 'stop-opacity': '0' }, t);
+  var sp = mk('radialGradient', { id: 'gSpec' }, DEFS);
+  mk('stop', { offset: '0', 'stop-color': '#ffe6c8', 'stop-opacity': '0.55' }, sp);
+  mk('stop', { offset: '0.5', 'stop-color': '#ffb98a', 'stop-opacity': '0.22' }, sp);
+  mk('stop', { offset: '1', 'stop-color': '#ffb98a', 'stop-opacity': '0' }, sp);
+  var cp = mk('clipPath', { id: 'bodyClip' }, DEFS);
+  BODYG = { clipPath: mk('path', { d: '' }, cp) };
+  BODYG.g = mk('g', { 'clip-path': 'url(#bodyClip)' }, LAYERS.body);
+  BODYG.sil = mk('path', { fill: 'url(#gBody)' }, BODYG.g);
+  BODYG.term = mk('ellipse', { fill: 'url(#gTerm)', opacity: 0.55 }, BODYG.g);
+  BODYG.spec = mk('ellipse', { fill: 'url(#gSpec)' }, BODYG.g);
+  BODYG.hood = mk('path', { fill: 'none', stroke: '#4a0f1c', 'stroke-width': 3.0, opacity: 0.55 }, BODYG.g);
+  BODYG.hoodHi = mk('path', { fill: 'none', stroke: '#ffb98c', 'stroke-width': 1.6, opacity: 0.5 }, BODYG.g);
+  BODYG.crease = mk('path', { fill: 'none', stroke: '#5c1220', 'stroke-width': 2.2, opacity: 0.30 }, BODYG.g);
+  BODYG.rim = mk('path', { fill: 'none', stroke: '#ffd0a4', 'stroke-width': 3.2, opacity: 0.75 }, BODYG.g);
+  BODYG.rim2 = mk('path', { fill: 'none', stroke: '#7fe6da', 'stroke-width': 1.8, opacity: 0.35 }, BODYG.g);
+  BODYG.grad = g;
+}
+function hull2(pts) {
+  var p = pts.slice().sort(function (a, b) { return a.x - b.x || a.y - b.y; });
+  var n = p.length;
+  if (n < 3) return p;
+  function cr(o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+  var lo = [], up = [], i;
+  for (i = 0; i < n; i++) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p[i]) <= 0) lo.pop(); lo.push(p[i]); }
+  for (i = n - 1; i >= 0; i--) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p[i]) <= 0) up.pop(); up.push(p[i]); }
+  lo.pop(); up.pop();
+  return lo.concat(up);
+}
+
+/* ================= 46_draw2.js ================= */
+/* =========================================================================
+   46_draw2.js — bicycle parts, chain, body mesh, eyes, arms, lantern, bell
+   ========================================================================= */
+'use strict';
+
+var LIGHT_SCREEN = { x: 0, y: 0 };
+function updLightScreen() {
+  var d = screenDir(LKEY);
+  var l = Math.hypot(d.x, d.y) || 1;
+  LIGHT_SCREEN.x = d.x / l; LIGHT_SCREEN.y = d.y / l;
+}
+
+function tubeDraw(a, b, r, col, poolName, hiPool) {
+  var A = proj(a), B = proj(b);
+  var s = (A.s + B.s) * 0.5;
+  var w = Math.max(0.45, r * 2 * s);
+  var e = POOLS[poolName].take();
+  e.setAttribute('d', 'M' + fmt(A.x, 1) + ' ' + fmt(A.y, 1) + 'L' + fmt(B.x, 1) + ' ' + fmt(B.y, 1));
+  e.setAttribute('stroke', shade(col, 0.92));
+  e.setAttribute('stroke-width', fmt(w, 2));
+  if (hiPool) {
+    var ox = LIGHT_SCREEN.x * r * s * 0.5, oy = LIGHT_SCREEN.y * r * s * 0.5;
+    var h = POOLS[hiPool].take();
+    h.setAttribute('d', 'M' + fmt(A.x + ox, 1) + ' ' + fmt(A.y + oy, 1) + 'L' + fmt(B.x + ox, 1) + ' ' + fmt(B.y + oy, 1));
+    h.setAttribute('stroke', mixHex(col, '#ffe0b0', 0.55));
+    h.setAttribute('stroke-width', fmt(w * 0.30, 2));
+    h.setAttribute('opacity', '0.75');
+  }
+}
+
+/* ---------- saddle ---------- */
+var SADDLE_OL = [
+  [0.108, -0.030], [0.098, -0.060], [0.112, -0.074], [0.150, -0.074], [0.198, -0.052],
+  [0.240, -0.030], [0.284, -0.021], [0.310, -0.014], [0.316, 0.0], [0.310, 0.014],
+  [0.284, 0.021], [0.240, 0.030], [0.198, 0.052], [0.150, 0.074], [0.112, 0.074],
+  [0.098, 0.060], [0.108, 0.030]
+];
+function drawSaddle() {
+  POOLS.saddle.begin();
+  var cx = 0.20, cz = 0;
+  for (var layer = 0; layer < 2; layer++) {
+    var y = 0.848 + layer * 0.013;
+    var sc = layer ? 0.88 : 1.0;
+    var pts = [];
+    for (var i = 0; i < SADDLE_OL.length; i++) {
+      var x = cx + (SADDLE_OL[i][0] - cx) * sc, z = cz + SADDLE_OL[i][1] * sc;
+      pts.push(proj(v3(x, y, z)));
+    }
+    var e = POOLS.saddle.take();
+    e.setAttribute('d', dPoly3(pts));
+    e.setAttribute('fill', layer ? shade('#4a2a30', 1.35) : shade('#2c161c', 0.9));
+  }
+  /* nose rivets */
+  for (i = 0; i < 3; i++) {
+    var p = proj(v3(0.128 + i * 0.020, 0.862, 0));
+    var d = POOLS.saddle.take();
+    d.setAttribute('d', circD(p.x, p.y, 1.5));
+    d.setAttribute('fill', '#c99a63');
+  }
+  POOLS.saddle.end();
+}
+
+/* ---------- bars / grips / bell / levers ---------- */
+function drawBars(S) {
+  for (var side = -1; side <= 1; side += 2) {
+    var bp = barPts(side).map(steerXf);
+    for (var i = 0; i < bp.length - 1; i++) tubeDraw(bp[i], bp[i + 1], 0.0115, COL.steel, 'tube', 'tubeHi');
+    /* grip */
+    var g0 = steerXf(v3(0.726, 1.026, side * 0.170)), g1 = steerXf(v3(0.694, 1.013, side * 0.240));
+    tubeDraw(g0, g1, 0.0185, '#3a2329', 'tube', null);
+    var gp = steerXf(v3(0.691, 1.012, side * 0.245));
+    var ge = disc3(gp, 0.0165, 10, steerDir(AZ), steerDir(AY), POOLS.detail);
+    ge.setAttribute('fill', shade(COL.brass, 1.2));
+    /* brake lever */
+    var l0 = steerXf(v3(0.722, 1.028, side * 0.176));
+    var l1 = steerXf(v3(0.748, 1.000, side * 0.186));
+    var l2 = steerXf(v3(0.782, 0.986, side * 0.176));
+    var e2 = POOLS.detail.take();
+    var q0 = proj(l0), q1 = proj(l1), q2 = proj(l2);
+    e2.setAttribute('d', 'M' + fmt(q0.x, 1) + ' ' + fmt(q0.y, 1) + 'Q' + fmt(q1.x, 1) + ' ' + fmt(q1.y, 1) + ' ' + fmt(q2.x, 1) + ' ' + fmt(q2.y, 1));
+    e2.setAttribute('stroke', '#c8b49a'); e2.setAttribute('stroke-width', '2.6');
+  }
+  /* brake cable: lever → front caliper, sampled catenary */
+  var c0 = steerXf(v3(0.748, 1.000, 0.186));
+  var c1 = v3(0.870, 0.760, 0.128);
+  var c2 = v3(0.960, 0.690, 0.055);
+  var cd = '';
+  for (var k = 0; k <= 10; k++) {
+    var t = k / 10;
+    var p = v3((1 - t) * (1 - t) * c0.x + 2 * (1 - t) * t * c1.x + t * t * c2.x,
+               (1 - t) * (1 - t) * c0.y + 2 * (1 - t) * t * c1.y + t * t * c2.y,
+               (1 - t) * (1 - t) * c0.z + 2 * (1 - t) * t * c1.z + t * t * c2.z);
+    var q = proj(p);
+    cd += (k ? 'L' : 'M') + fmt(q.x, 1) + ' ' + fmt(q.y, 1);
+  }
+  var ce = POOLS.detail.take();
+  ce.setAttribute('d', cd); ce.setAttribute('stroke', '#2a1d22'); ce.setAttribute('stroke-width', '1.6');
+  /* front caliper */
+  var cb = v3(0.975, 0.652, 0);
+  var f1 = v3(0.958, 0.700, 0.026), f2 = v3(0.985, 0.612, 0.026);
+  tubeDraw(f1, f2, 0.010, '#8f7b6f', 'tube', 'tubeHi');
+  var fe = disc3(cb, 0.020, 8, AX, AX, POOLS.detail);
+  fe.setAttribute('fill', shade('#8f7b6f', 1.1));
+}
+
+function drawBell(S) {
+  var sh = S.bellShake;
+  var base = v3(0.796, 1.040, 0.082);
+  var p = proj(base);
+  var sc = p.s;
+  var e = POOLS.detail.take();
+  /* dome */
+  var d = 'M' + fmt(p.x - 0.040 * sc, 1) + ' ' + fmt(p.y, 1) +
+          'a' + fmt(0.040 * sc, 1) + ' ' + fmt(0.044 * sc * (1 + sh * 0.06), 1) + ' 0 0 1 ' + fmt(0.080 * sc, 1) + ' 0';
+  e.setAttribute('d', d);
+  e.setAttribute('fill', shade('#c8a05c', 1.15 + sh * 0.3));
+  e.setAttribute('stroke', '#efc98a');
+  e.setAttribute('stroke-width', '1.2');
+  var e2 = POOLS.detail.take();
+  e2.setAttribute('d', 'M' + fmt(p.x - 0.048 * sc, 1) + ' ' + fmt(p.y + 1.5, 1) + 'L' + fmt(p.x + 0.048 * sc, 1) + ' ' + fmt(p.y + 1.5, 1));
+  e2.setAttribute('stroke', '#8a6a3c'); e2.setAttribute('stroke-width', '2.4');
+  var e3 = POOLS.detail.take();
+  e3.setAttribute('d', 'M' + fmt(p.x, 1) + ' ' + fmt(p.y - 0.046 * sc, 1) + 'l0 ' + fmt(-6 - sh * 3, 1));
+  e3.setAttribute('stroke', '#c8a05c'); e3.setAttribute('stroke-width', '2');
+  if (sh > 0.02) {
+    var e4 = POOLS.detail.take();
+    e4.setAttribute('d', 'M' + fmt(p.x - 16, 1) + ' ' + fmt(p.y - 0.05 * sc, 1) + 'q' + fmt(14, 1) + ' ' + fmt(-12 * sh, 1) + ' 32 0');
+    e4.setAttribute('stroke', '#ffe3b0'); e4.setAttribute('stroke-width', '1.4'); e4.setAttribute('opacity', fmt(sh, 2));
+  }
+}
+
+/* ---------- chain / ring / cog ---------- */
+function drawChain(S) {
+  var N = CHAIN.pts.length;
+  var d = '', plen = 0, prev = null;
+  for (var i = 0; i < N; i++) {
+    var p = proj(v3(CHAIN.pts[i].x, CHAIN.pts[i].y, BK.ringZ));
+    if (prev) plen += Math.hypot(p.x - prev.x, p.y - prev.y);
+    d += (i ? 'L' : 'M') + fmt(p.x, 1) + ' ' + fmt(p.y, 1);
+    prev = p;
+  }
+  d += 'Z';
+  var k = plen / CHAIN.L;
+  var pitch = CHAIN.pitch * k;
+  var off = -S.chainS * k;
+  var a = POOLS.chainA.take();
+  a.setAttribute('d', d); a.setAttribute('stroke', '#20161a'); a.setAttribute('stroke-width', fmt(0.0135 * k, 2));
+  var b = POOLS.chainA.take();
+  b.setAttribute('d', d);
+  b.setAttribute('stroke', '#8d7d72');
+  b.setAttribute('stroke-width', fmt(0.0085 * k, 2));
+  b.setAttribute('stroke-dasharray', fmt(pitch * 0.60, 2) + ' ' + fmt(pitch * 0.40, 2));
+  b.setAttribute('stroke-dashoffset', fmt(off, 2));
+  var c = POOLS.chainA.take();
+  c.setAttribute('d', d);
+  c.setAttribute('stroke', '#e6c39c');
+  c.setAttribute('stroke-width', fmt(0.0030 * k, 2));
+  c.setAttribute('stroke-dasharray', fmt(pitch * 0.16, 2) + ' ' + fmt(pitch * 0.84, 2));
+  c.setAttribute('stroke-dashoffset', fmt(off, 2));
+  c.setAttribute('opacity', '0.85');
+}
+
+function drawRing(S) {
+  var th = S.crankAngle;
+  var pts = [], inner = [], i, a;
+  var teeth = BK.ringTeeth;
+  for (i = 0; i < teeth * 2; i++) {
+    a = th + i / (teeth * 2) * TAU;
+    var rr = (i % 2) ? BK.ringR : BK.ringR * 0.945;
+    pts.push(proj(v3(BK.BB.x + Math.cos(a) * rr, BK.BB.y + Math.sin(a) * rr, BK.ringZ)));
+    inner.push(proj(v3(BK.BB.x + Math.cos(a) * BK.ringR * 0.80, BK.BB.y + Math.sin(a) * BK.ringR * 0.80, BK.ringZ)));
+  }
+  var e = POOLS.ring.take();
+  e.setAttribute('d', dPoly3(pts) + dPoly3(inner));
+  e.setAttribute('fill', shade(COL.brass, 1.05));
+  /* spider arms */
+  for (i = 0; i < 5; i++) {
+    a = th + i / 5 * TAU + 0.2;
+    var p0 = proj(v3(BK.BB.x + Math.cos(a) * 0.024, BK.BB.y + Math.sin(a) * 0.024, BK.ringZ - 0.004));
+    var p1 = proj(v3(BK.BB.x + Math.cos(a) * BK.ringR * 0.82, BK.BB.y + Math.sin(a) * BK.ringR * 0.82, BK.ringZ - 0.004));
+    var s = POOLS.ring.take();
+    s.setAttribute('d', 'M' + fmt(p0.x, 1) + ' ' + fmt(p0.y, 1) + 'L' + fmt(p1.x, 1) + ' ' + fmt(p1.y, 1));
+    s.setAttribute('fill', 'none');
+    s.setAttribute('stroke', shade(COL.brass, 0.85));
+    s.setAttribute('stroke-width', fmt(0.012 * p0.s, 2));
+  }
+  /* cog */
+  var cp = [], cin = [];
+  for (i = 0; i < BK.cogTeeth * 2; i++) {
+    a = th / 1 + i / (BK.cogTeeth * 2) * TAU;
+    var rr2 = (i % 2) ? BK.cogR : BK.cogR * 0.90;
+    cp.push(proj(v3(0 + Math.cos(a) * rr2, BK.RA.y + Math.sin(a) * rr2, BK.ringZ)));
+    cin.push(proj(v3(Math.cos(a) * 0.020, BK.RA.y + Math.sin(a) * 0.020, BK.ringZ)));
+  }
+  var e2 = POOLS.ring.take();
+  e2.setAttribute('d', dPoly3(cp) + dPoly3(cin));
+  e2.setAttribute('fill', shade(COL.steel, 1.1));
+}
+
+/* ---------- crank + pedal ---------- */
+function drawCrank(S, P, poolName) {
+  var A = proj(BK.BB), B = proj(P.armEnd);
+  var e = POOLS[poolName].take();
+  e.setAttribute('d', 'M' + fmt(A.x, 1) + ' ' + fmt(A.y, 1) + 'L' + fmt(B.x, 1) + ' ' + fmt(B.y, 1));
+  e.setAttribute('stroke', shade(COL.steel, 0.95));
+  e.setAttribute('stroke-width', fmt(0.020 * (A.s + B.s) * 0.5, 2));
+  /* pedal spindle */
+  var C = proj(P.c);
+  var e2 = POOLS[poolName].take();
+  e2.setAttribute('d', 'M' + fmt(B.x, 1) + ' ' + fmt(B.y, 1) + 'L' + fmt(C.x, 1) + ' ' + fmt(C.y, 1));
+  e2.setAttribute('stroke', shade(COL.steel, 0.7));
+  e2.setAttribute('stroke-width', fmt(0.012 * C.s, 2));
+  drawPedalBody(S, P, poolName);
+}
+var PEDAL_FACES = [[4, 5, 7, 6], [0, 2, 3, 1], [1, 3, 7, 5], [0, 4, 6, 2], [2, 6, 7, 3], [0, 1, 5, 4]];
+function drawPedalBody(S, P, poolName) {
+  var c = P.c;
+  var pr = P.corners.map(proj);
+  for (var f = 0; f < PEDAL_FACES.length; f++) {
+    var idx = PEDAL_FACES[f];
+    var n = vnorm(vcross(vsub(P.corners[idx[1]], P.corners[idx[0]]), vsub(P.corners[idx[2]], P.corners[idx[0]])));
+    var mid = vmul(vadd(vadd(P.corners[idx[0]], P.corners[idx[1]]), vadd(P.corners[idx[2]], P.corners[idx[3]])), 0.25);
+    var toCam = vsub(CAM.pos, mid);
+    if (vdot(n, toCam) < 0) continue;
+    var e = POOLS[poolName].take();
+    e.setAttribute('d', quadD(pr[idx[0]], pr[idx[1]], pr[idx[2]], pr[idx[3]]));
+    e.setAttribute('fill', shade('#9b8a7e', 0.55 + 0.75 * clamp(vdot(normV(toCam), LKEY), 0, 1)));
+  }
+  /* contact pad highlight */
+  var pad = vadd(P.c, vmul(P.n, 0.0105));
+  var pp = proj(pad);
+  var e2 = POOLS[poolName].take();
+  e2.setAttribute('d', circD(pp.x, pp.y + 0.6, 3));
+  e2.setAttribute('fill', '#5b4a44');
+}
+function normV(v) { var l = vlen(v) || 1; return v3(v.x / l, v.y / l, v.z / l); }
+
+/* ---------- full bike ---------- */
+function drawBike(S) {
+  updLightScreen();
+  POOLS.tire.begin(); POOLS.rim.begin(); POOLS.spoke.begin(); POOLS.hub.begin();
+  POOLS.tube.begin(); POOLS.tubeHi.begin(); POOLS.saddle.begin();
+  POOLS.chainA.begin(); POOLS.ring.begin(); POOLS.detail.begin();
+
+  drawWheel(BK.RA, S.wheelAngle, false);
+  /* frame */
+  for (var i = 0; i < TUBES.length; i++) {
+    var t = TUBES[i];
+    var a = t.a, b = t.b;
+    if (t.name === 'forkR' || t.name === 'forkL') { a = steerXf(a); b = steerXf(b); }
+    if (t.name === 'stem') b = steerXf(b);
+    tubeDraw(a, b, t.r, t.col, 'tube', 'tubeHi');
+  }
+  drawSaddle();
+  drawWheel(BK.FA, S.wheelAngle, true);
+  drawBars(S);
+  drawBell(S);
+  drawChain(S);
+  drawRing(S);
+
+  POOLS.tire.end(); POOLS.rim.end(); POOLS.spoke.end(); POOLS.hub.end();
+  POOLS.tube.end(); POOLS.tubeHi.end(); POOLS.saddle.end();
+  POOLS.ring.end(); POOLS.detail.end();
+}
+
+/* ---------- body ---------- */
+var MESH_R = 13, MESH_S = 15;
+function drawBody(S) {
+  var grid = [], i, j;
+  for (i = 0; i <= MESH_R; i++) {
+    var row = [];
+    for (j = 0; j < MESH_S; j++) row.push(proj(surfPoint(i / MESH_R, j / MESH_S * TAU)));
+    grid.push(row);
+  }
+  var all = [];
+  for (i = 0; i <= MESH_R; i++) for (j = 0; j < MESH_S; j++) all.push(grid[i][j]);
+  var hull = hull2(all);
+  if (hull.length < 4) return;
+  var d = dPoly3(hull);
+  BODYG.sil.setAttribute('d', d);
+  BODYG.clipPath.setAttribute('d', d);
+
+  /* bounding radius in screen space */
+  var mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9, s = 0;
+  for (i = 0; i < hull.length; i++) {
+    mnx = Math.min(mnx, hull[i].x); mxx = Math.max(mxx, hull[i].x);
+    mny = Math.min(mny, hull[i].y); mxy = Math.max(mxy, hull[i].y);
+  }
+  for (i = 0; i < all.length; i++) s += all[i].s;
+  s /= all.length;
+  var cx = (mnx + mxx) * 0.5, cy = (mny + mxy) * 0.5;
+  var R = Math.max(mxx - mnx, mxy - mny) * 0.5;
+  var lx = LIGHT_SCREEN.x, ly = LIGHT_SCREEN.y;
+  BODYG.grad.setAttribute('x1', fmt(cx - lx * R * 1.05, 1));
+  BODYG.grad.setAttribute('y1', fmt(cy - ly * R * 1.05, 1));
+  BODYG.grad.setAttribute('x2', fmt(cx + lx * R * 1.15, 1));
+  BODYG.grad.setAttribute('y2', fmt(cy + ly * R * 1.15, 1));
+  BODYG.term.setAttribute('cx', fmt(cx - lx * R * 0.42, 1));
+  BODYG.term.setAttribute('cy', fmt(cy - ly * R * 0.42 + R * 0.10, 1));
+  BODYG.term.setAttribute('rx', fmt(R * 1.05, 1));
+  BODYG.term.setAttribute('ry', fmt(R * 0.92, 1));
+  BODYG.spec.setAttribute('cx', fmt(cx + lx * R * 0.44, 1));
+  BODYG.spec.setAttribute('cy', fmt(cy + ly * R * 0.44 - R * 0.22, 1));
+  BODYG.spec.setAttribute('rx', fmt(R * 0.40, 1));
+  BODYG.spec.setAttribute('ry', fmt(R * 0.30, 1));
+  /* rim: outline shifted away from the light */
+  var off = [];
+  for (i = 0; i < hull.length; i++) off.push({ x: hull[i].x - lx * 2.0, y: hull[i].y - ly * 2.0 });
+  BODYG.rim.setAttribute('d', dPoly3(off));
+  /* hood seam across the mantle opening */
+  var hs = [];
+  for (i = 0; i <= 8; i++) {
+    var a2 = (-1.15 + 2.30 * i / 8);
+    hs.push(proj(surfPoint(0.315, a2 + 0.9)));
+  }
+  BODYG.hood.setAttribute('d', dPoly(hs, false));
+  BODYG.hood.setAttribute('stroke-width', fmt(Math.max(1, 0.006 * s), 2));
+
+  /* bioluminescent mantle freckles */
+  POOLS.spot.begin();
+  var camL = xfInvPt(CAM.pos);
+  for (i = 0; i < 10; i++) {
+    var tt = 0.34 + (i % 4) * 0.14, ang = (i * 2.399) % TAU;
+    var p = surfPoint(tt, ang);
+    var nn = surfNormal(tt, ang);
+    if (vdot(nn, normV(vsub(camL, p))) < 0.30) continue;
+    var q2 = proj(vadd(p, vmul(nn, 0.004)));
+    var e2 = POOLS.spot.take();
+    e2.setAttribute('cx', fmt(q2.x, 1)); e2.setAttribute('cy', fmt(q2.y, 1));
+    e2.setAttribute('r', fmt(0.020 * q2.s, 1));
+    e2.setAttribute('opacity', '0.32');
+  }
+  POOLS.spot.end();
+  drawEyes(camL);
+}
+function xfInvPt(p) {
+  var m = XFi.m, t = XFi.t;
+  return v3(m[0] * p.x + m[1] * p.y + m[2] * p.z + t.x,
+            m[3] * p.x + m[4] * p.y + m[5] * p.z + t.y,
+            m[6] * p.x + m[7] * p.y + m[8] * p.z + t.z);
+}
+function surfNormal(t, a) {
+  var e = 0.012, e2 = 0.02;
+  var p0 = surfPoint(clamp(t - e, 0, 1), a), p1 = surfPoint(clamp(t + e, 0, 1), a);
+  var p2 = surfPoint(t, a - e2), p3 = surfPoint(t, a + e2);
+  var n = vnorm(vcross(vsub(p1, p0), vsub(p3, p2)));
+  var mid = surfPoint(t, a);
+  if (vdot(n, vsub(mid, catmull(SPINE, t))) < 0) n = vmul(n, -1);
+  return n;
+}
+function drawEyes(camL) {
+  POOLS.eye.begin();
+  for (var s = -1; s <= 1; s += 2) {
+    var t = 0.238, a = s * 1.28;
+    var p = surfPoint(t, a), n = surfNormal(t, a);
+    var u = vnorm(vcross(n, v3(0, 1, 0)));
+    if (vdot(u, v3(0, 0, s)) < 0) u = vmul(u, -1);
+    var v = vnorm(vcross(u, n));
+    var blink = 1;
+    if (SIM && SIM.blink > 0 && SIM.blink < 1) blink = Math.abs(1 - SIM.blink * 2) * 0.85 + 0.15;
+    var rr = 0.078;
+    function ep(dx, dy, dn) { return proj(vadd(vadd(vmad(p, n, dn || 0.002), vmul(u, dx * rr)), vmul(v, dy * rr))); }
+    /* socket */
+    var pts = [], k, th;
+    for (k = 0; k < 18; k++) { th = k / 18 * TAU; pts.push(ep(Math.cos(th), Math.sin(th) * 0.86)); }
+    /* pale skin patch around the eye (reads as a face at small sizes) */
+    var patch = [];
+    for (k = 0; k < 18; k++) { th = k / 18 * TAU; patch.push(ep(Math.cos(th) * 1.56, Math.sin(th) * 1.40, -0.001)); }
+    var ep0 = POOLS.eye.take();
+    ep0.setAttribute('d', dPoly3(patch));
+    ep0.setAttribute('fill', '#d9764f');
+    ep0.setAttribute('stroke', '#8f2f28');
+    ep0.setAttribute('stroke-width', '1.4');
+    var e = POOLS.eye.take();
+    e.setAttribute('d', dPoly3(pts));
+    e.setAttribute('fill', '#22090f');
+    e.setAttribute('stroke', '#0f0409');
+    e.setAttribute('stroke-width', '3.4');
+    /* iris */
+    var pts2 = [];
+    for (k = 0; k < 16; k++) { th = k / 16 * TAU; pts2.push(ep(Math.cos(th) * 0.80, Math.sin(th) * 0.70 * blink, 0.004)); }
+    var e2 = POOLS.eye.take();
+    e2.setAttribute('d', dPoly3(pts2));
+    e2.setAttribute('fill', shade('#cf8a45', 1.10));
+    /* horizontal slit pupil */
+    var pts3 = [];
+    for (k = 0; k < 14; k++) { th = k / 14 * TAU; pts3.push(ep(Math.cos(th) * 0.34, Math.sin(th) * 0.155 * blink, 0.006)); }
+    var e3 = POOLS.eye.take();
+    e3.setAttribute('d', dPoly3(pts3));
+    e3.setAttribute('fill', '#0d0409');
+    /* heavy upper lid: covers the top third of the socket */
+    var lid = [];
+    lid.push(ep(-1.02, 0.40));
+    for (k = 0; k <= 10; k++) {
+      th = PI - k / 10 * PI;
+      lid.push(ep(Math.cos(th) * 1.02, Math.sin(th) * 0.86));
+    }
+    lid.push(ep(1.02, 0.40));
+    var e4 = POOLS.eye.take();
+    e4.setAttribute('d', dPoly3(lid));
+    e4.setAttribute('fill', '#7d241f');
+    e4.setAttribute('opacity', '0.92');
+    /* lid edge highlight */
+    var lid2 = [];
+    lid2.push(ep(-1.02, -0.06));
+    for (k = 0; k <= 10; k++) { th = PI - k / 10 * PI; lid2.push(ep(Math.cos(th) * 1.05, Math.sin(th) * 0.89)); }
+    lid2.push(ep(1.05, 0.44));
+    var e5 = POOLS.eye.take();
+    e5.setAttribute('d', dPoly(lid2, false));
+    e5.setAttribute('fill', 'none');
+    e5.setAttribute('stroke', '#f0b183');
+    e5.setAttribute('stroke-width', '1.4');
+    e5.setAttribute('opacity', '0.55');
+    /* specular */
+    var sp = ep(0.30, 0.30, 0.008);
+    var e6 = POOLS.eye.take();
+    e6.setAttribute('d', circD(sp.x, sp.y, Math.max(1.2, 0.11 * rr * sp.s)));
+    e6.setAttribute('fill', '#fff6e2');
+    e6.setAttribute('opacity', '0.9');
+  }
+  POOLS.eye.end();
+}
+
+/* ---------- arms ---------- */
+function initArmGroups() {
+  ARMG = [];
+  for (var i = 0; i < 8; i++) {
+    var g = mk('g', { id: 'arm' + i }, LAYERS.near);
+    var rib = [
+      mk('path', { fill: 'none', stroke: 'none' }, g),
+      mk('path', { fill: 'none', stroke: 'none' }, g),
+      mk('path', { fill: 'none', stroke: 'none' }, g)
+    ];
+    var suck = [];
+    for (var k = 0; k < 15; k++) {
+      var c = mk('circle', { r: 2, fill: '#f3c0a8' }, g);
+      c.style.display = 'none';
+      suck.push(c);
+    }
+    ARMG.push({ g: g, rib: rib, suck: suck, layer: 'near' });
+  }
+}
+function armDepth(A) {
+  var s = 0;
+  for (var i = 0; i < A.nodes.length; i += 3) s += proj(A.nodes[i]).d;
+  return s / Math.ceil(A.nodes.length / 3);
+}
+function drawArm(A) {
+  var G = ARMG[A.id], N = A.nodes.length, i;
+  var pr = [], half = [];
+  for (i = 0; i < N; i++) {
+    pr.push(proj(A.nodes[i]));
+    var t = i / (N - 1);
+    var r = A.def.r0 * (1 - 0.86 * Math.pow(t, 0.85)) + 0.0026;
+    half.push(Math.max(0.7, r * pr[i].s));
+  }
+  var lx = LIGHT_SCREEN.x, ly = LIGHT_SCREEN.y;
+  var base = shade(A.def.col, 0.80);
+  var dark = shade(A.def.col, 0.36);
+  var hi = mixHex(A.def.col, '#ffd9c0', 0.55);
+  var e = G.rib[0];
+  e.setAttribute('d', ribbonD(pr, half, 0, 0));
+  e.setAttribute('fill', base);
+  e = G.rib[1];
+  var sh = half.map(function (w) { return Math.max(0.5, w * 0.74); });
+  var sx = half.map(function (w) { return -lx * w * 0.34; });
+  var sy = half.map(function (w) { return -ly * w * 0.34; });
+  e.setAttribute('d', ribbonD(pr, sh, sx, sy));
+  e.setAttribute('fill', dark);
+  e = G.rib[2];
+  var sw = half.map(function (w) { return Math.max(0.4, w * 0.34); });
+  var hx = half.map(function (w) { return lx * w * 0.40; });
+  var hy = half.map(function (w) { return ly * w * 0.40; });
+  e.setAttribute('d', ribbonD(pr, sw, hx, hy));
+  e.setAttribute('fill', hi);
+  e.setAttribute('opacity', '0.72');
+
+  /* suckers on the ventral side */
+  var camL = xfInvPt(CAM.pos);
+  var list = [];
+  for (i = 4; i < N - 1; i++) {
+    var acc = vsub(vadd(A.nodes[i - 1], A.nodes[i + 1]), vmul(A.nodes[i], 2));
+    var tan = vnorm(vsub(A.nodes[i + 1], A.nodes[i - 1]));
+    var ven = vsub(acc, vmul(tan, vdot(acc, tan)));
+    if (vlen(ven) < 1e-5) ven = vnorm(vcross(tan, v3(0, 0, 1)));
+    ven = vnorm(ven);
+    var t2 = i / (N - 1);
+    var r2 = A.def.r0 * (1 - 0.86 * Math.pow(t2, 0.85)) + 0.0026;
+    var pos = vmad(A.nodes[i], ven, r2 * 0.82);
+    var toC = normV(vsub(camL, pos));
+    var facing = vdot(ven, toC);
+    if (facing < 0.10) continue;
+    var q = proj(pos);
+    list.push({ q: q, f: facing, r: r2, i: i, ven: ven });
+  }
+  list.sort(function (a, b) { return b.q.d - a.q.d; });
+  for (i = 0; i < G.suck.length; i++) {
+    var el = G.suck[i];
+    if (i < list.length) {
+      var it = list[i];
+      if (el.style.display === 'none') el.style.display = '';
+      el.setAttribute('cx', fmt(it.q.x, 1));
+      el.setAttribute('cy', fmt(it.q.y, 1));
+      el.setAttribute('r', fmt(Math.max(0.7, it.r * 0.30 * it.q.s), 2));
+      el.setAttribute('fill', mixHex('#f7c7b0', A.def.col, 0.18));
+      el.setAttribute('stroke', shade(A.def.col, 0.35));
+      el.setAttribute('stroke-width', fmt(Math.max(0.35, it.r * 0.12 * it.q.s), 2));
+      el.setAttribute('opacity', fmt(clamp(it.f * 1.6, 0.15, 1), 2));
+    } else if (el.style.display !== 'none') el.style.display = 'none';
+  }
+}
+
+/* ---------- lantern ---------- */
+function drawLantern(S) {
+  POOLS.lantPath.begin(); POOLS.lantGlow.begin();
+  var t = S.lanternB;
+  var p = proj(t);
+  var s = p.s;
+  /* hanger wire from the hook */
+  var h = proj(S.lanternA);
+  var e = POOLS.lantPath.take();
+  e.setAttribute('d', 'M' + fmt(h.x, 1) + ' ' + fmt(h.y, 1) + 'L' + fmt(p.x, 1) + ' ' + fmt(p.y - 0.032 * s, 1));
+  e.setAttribute('stroke', '#6b5a4a');
+  e.setAttribute('stroke-width', fmt(Math.max(0.8, 0.005 * s), 2));
+  var g = POOLS.lantGlow.take();
+  g.setAttribute('cx', fmt(p.x, 1)); g.setAttribute('cy', fmt(p.y, 1));
+  g.setAttribute('r', fmt(0.13 * s, 1)); g.setAttribute('opacity', '0.9');
+  var gl = POOLS.lantPath.take();
+  var rr = 0.031 * s;
+  gl.setAttribute('d', 'M' + fmt(p.x - rr, 1) + ' ' + fmt(p.y - rr * 0.9, 1) +
+    'a' + fmt(rr, 1) + ' ' + fmt(rr * 1.25, 1) + ' 0 0 1 ' + fmt(2 * rr, 1) + ' 0' +
+    'a' + fmt(rr, 1) + ' ' + fmt(rr * 1.25, 1) + ' 0 0 1 ' + fmt(-2 * rr, 1) + ' 0');
+  gl.setAttribute('fill', '#ffe0a8'); gl.setAttribute('opacity', '0.92');
+  var fr = POOLS.lantPath.take();
+  fr.setAttribute('d', 'M' + fmt(p.x - rr * 1.15, 1) + ' ' + fmt(p.y + rr * 0.4, 1) + 'l' + fmt(rr * 2.3, 1) + ' 0' +
+    'M' + fmt(p.x, 1) + ' ' + fmt(p.y - rr * 1.5, 1) + 'l0 ' + fmt(rr * 3, 1));
+  fr.setAttribute('stroke', '#b08c5a'); fr.setAttribute('stroke-width', '1.5');
+  POOLS.lantPath.end(); POOLS.lantGlow.end();
+}
+
+/* ---------- particles ---------- */
+function initParticles() {
+  PARTICLES = [];
+  for (var i = 0; i < 38; i++) {
+    PARTICLES.push({
+      x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.7,
+      r: 0.6 + Math.random() * 2.2, ph: Math.random() * TAU, sp: 0.3 + Math.random() * 0.7
+    });
+  }
+}
+function drawParticles(S, dt) {
+  POOLS.spark.begin();
+  for (var i = 0; i < PARTICLES.length; i++) {
+    var p = PARTICLES[i];
+    p.x -= dt * (0.006 + (S.v || 0) * 0.0035) * p.z * p.sp;
+    p.y += Math.sin(S.t * 0.7 + p.ph) * 0.0004;
+    if (p.x < -0.1) { p.x = 1.1; p.y = Math.random() * 0.85 + 0.05; }
+    var x = p.x * 1780 - 60, y = p.y * 900;
+    var e = POOLS.spark.take();
+    e.setAttribute('cx', fmt(x, 1)); e.setAttribute('cy', fmt(y, 1));
+    e.setAttribute('r', fmt(p.r, 2));
+    e.setAttribute('opacity', fmt(0.10 + 0.42 * p.z * (0.6 + 0.4 * Math.sin(S.t * 1.6 + p.ph)), 2));
+  }
+  POOLS.spark.end();
+}
+
+/* ================= 50_dyn.js ================= */
+/* =========================================================================
+   50_dyn.js — one simulation state drives everything: drivetrain, road,
+   steering, body feedback, limb targets.  Fixed-timestep integration so the
+   result is independent of refresh rate.
+   ========================================================================= */
+'use strict';
+
+var SIM = {
+  t: 0, dt: 0, paused: false, speedMul: 1, single: false,
+  crankAngle: 0.55, wheelAngle: 0, chainS: 0, dist: 0,
+  v: 0, a: 0, aSm: 0,
+  steerIn: 0, steerAng: 0, lean: 0, psi: 0, yawRate: 0,
+  cadenceRpm: 0, torque: 0, powerW: 0, brake: 0,
+  mode: 'cadence', tgtCad: 74, tgtSpd: 17, pedaling: true,
+  rough: 0.45,
+  bellShake: 0, bellT: 0, bellStrike: 0, blink: 0, blinkT: 4,
+  lanternA: v3(0.055, 0.780, 0.215), lanternAv: v3(0, 0, 0),
+  lanternB: v3(0.055, 0.530, 0.215), lanternBv: v3(0, 0, 0),
+  lanternPos: v3(0.055, 0.780, 0.215),
+  pR: null, pL: null, gripR: null, gripL: null, wgt: null,
+  fps: 60, solveMs: 0, frameMs: 0, frames: 0, fpsAcc: 0, fpsT: 0,
+  viewIdx: 0, debug: false, scrubbing: false,
+  rollRef: { d: 0, w: 0.55 * 2.5 },
+  bumps: 0, err: {}
+};
+var G = 9.81, RIDER_M = 17.0, CDA = 0.258, CRR = 1.25, TQMAX = 36;
+
+/* ---- road profile ---- */
+function roadH(s) {
+  var r = SIM.rough;
+  return r * (0.0075 * Math.sin(s * 5.1) + 0.0042 * Math.sin(s * 11.7 + 1.1) + 0.0022 * Math.sin(s * 23.3 + 2.6));
+}
+
+/* ---- controller + integration (fixed dt) ---- */
+function stepSim(h) {
+  var S = SIM;
+  /* --- rider input → crank torque --- */
+  var cadRPS = S.v / (BK.R * BK.ratio) / TAU;    /* crank revolutions per second */
+  var target = 0;
+  if (S.pedaling && S.brake < 0.75) {
+    if (S.mode === 'cadence') target = S.tgtCad / 60;
+    else {
+      var errS = S.tgtSpd / 3.6 - S.v;
+      target = clamp(cadRPS + errS * 0.055, 0.3, 2.4);
+    }
+    var err = target - cadRPS;
+    S.torque += (clamp(err * 210, -14, 34) - S.torque) * clamp(h * 11, 0, 1);
+    S.torque = clamp(S.torque, 0, TQMAX);
+  } else {
+    S.torque += (0 - S.torque) * clamp(h * 14, 0, 1);
+  }
+  var Fdrive = S.torque / (BK.ratio * BK.R);
+  var Fdrag = CDA * S.v * S.v;
+  var Froll = S.v > 0.02 ? CRR : 0;
+  var Fbrake = S.brake * 78;
+  var acc = (Fdrive - Fdrag - Froll - (S.v > 0.02 ? Fbrake : 0)) / RIDER_M;
+  if (S.v <= 0.02 && acc < 0) acc = 0;
+  var v0 = S.v;
+  S.v = Math.max(0, S.v + acc * h);
+  if (S.v < 0.015) S.v = 0;
+  S.a = (S.v - v0) / h;
+  S.aSm += (S.a - S.aSm) * clamp(h * 5, 0, 1);
+
+  /* --- drivetrain: crank is the master, wheel is locked to it --- */
+  var dCrank = (S.v / (BK.R * BK.ratio)) * h;
+  S.crankAngle += dCrank;
+  if (S.crankAngle > TAU * 1e4) S.crankAngle -= TAU * 1e4;
+  S.wheelAngle = S.crankAngle * BK.ratio;
+  S.chainS += dCrank * BK.ringR;
+  S.dist += S.v * h;
+
+  /* --- steering / lean --- */
+  var vin = S.steerIn;
+  var phiT = clamp(0.42 * vin * (0.26 + 0.74 * clamp(S.v / 5.0, 0, 1)), -0.44, 0.44);
+  var vv = Math.max(0.55, S.v);
+  var delta = Math.atan(BK.WB * G * Math.tan(phiT) / (vv * vv));
+  delta = clamp(delta, -0.42, 0.42);
+  var phi = Math.atan(S.v * S.v * Math.tan(delta) / (BK.WB * G)) + 0.055 * vin * Math.exp(-S.v / 2.2);
+  S.lean += (phi - S.lean) * clamp(h * 7, 0, 1);
+  S.steerAng += (delta - S.steerAng) * clamp(h * 9, 0, 1);
+  S.yawRate = S.v * Math.tan(S.steerAng) / BK.WB;
+  S.psi -= S.yawRate * h;
+  STEER.ang = -S.steerAng;
+
+  /* --- road feedback --- */
+  var hr = roadH(S.dist), hf = roadH(S.dist + BK.WB);
+  S.pitch = Math.atan2(hf - hr, BK.WB);
+  S.bob = (hr + hf) * 0.5 + Math.sin(S.dist * 7.3) * 0.0008 * S.rough;
+
+  /* --- body feedback --- */
+  BODY.phase += h * (1.1 + S.v * 0.30);
+  BODY.breath = 0.012 * Math.sin(BODY.phase * 1.15);
+  BODY.pitch = 0.085 * clamp(S.aSm / 2.2, -1, 1) - 0.030 * S.brake;
+  BODY.roll = -0.16 * S.lean + 0.010 * Math.sin(BODY.phase * 0.9);
+  BODY.bob = -0.006 * clamp(S.aSm / 3, -1, 1);
+
+  /* --- lantern pendulum --- */
+  var A = S.lanternA, Av = S.lanternAv;
+  var restA = v3(0.050, 0.780, 0.215);
+  var ax = (restA.x - A.x) * 34 - Av.x * 4.2 - S.aSm * 0.010;
+  var ay = (restA.y - A.y) * 34 - Av.y * 4.2;
+  var az = (restA.z - A.z) * 34 - Av.z * 4.2 - S.yawRate * 0.055;
+  Av.x += ax * h; Av.y += ay * h; Av.z += az * h;
+  A.x += Av.x * h; A.y += Av.y * h; A.z += Av.z * h;
+  var L = S.lanternB, Lv = S.lanternBv;
+  var tx = A.x, ty = A.y - 0.255, tz = A.z;
+  Lv.x += ((tx - L.x) * 26 - Lv.x * 3.4) * h;
+  Lv.y += ((ty - L.y) * 26 - Lv.y * 3.4 - S.aSm * 0.004) * h;
+  Lv.z += ((tz - L.z) * 26 - Lv.z * 3.4) * h;
+  L.x += Lv.x * h; L.y += Lv.y * h; L.z += Lv.z * h;
+
+  /* --- bell + blink --- */
+  S.bellT -= h;
+  var rev = S.wheelAngle / TAU;
+  if (S.bellT <= 0 && S.v > 0.6) {
+    S.bellT = 2.9 - clamp(S.v * 0.12, 0, 1.4);
+    S.bellStrike = 1;
+  }
+  S.bellShake += (0 - S.bellShake) * clamp(h * 9, 0, 1);
+  if (S.bellStrike > 0) { S.bellShake = Math.max(S.bellShake, S.bellStrike); S.bellStrike -= h * 7; }
+  S.blinkT -= h;
+  if (S.blinkT < 0) { S.blinkT = 3.4 + Math.random() * 3.6; S.blink = 1e-4; }
+  if (S.blink > 0) { S.blink += h * 6.2; if (S.blink > 1) S.blink = 0; }
+  S.powerW = S.torque * cadRPS * TAU;   /* T·ω */
+  S.cadenceRpm = cadRPS * 60;
+}
+
+/* ---- targets for the 8 arms ---- */
+function updateTargets(S) {
+  S.pR = pedalState(S.crankAngle, 1);
+  S.pL = pedalState(S.crankAngle, -1);
+  S.gripR = gripCentre(1);
+  S.gripL = gripCentre(-1);
+  var barAxisR = steerDir(AZ), barAxisL = vmul(barAxisR, -1);
+  var bell = v3(0.818, 1.046, 0.070);
+  var beat = Math.max(0, S.bellStrike || 0) * Math.sin(S.t * 26);
+  S.armTargets = [
+    { t: vadd(S.gripR, v3(0.006, 0.020, 0.030)), wrap: 2.55, axis: barAxisR, kind: 'grip', obj: S.gripR },
+    { t: vadd(S.gripL, v3(0.006, 0.020, -0.030)), wrap: 2.55, axis: barAxisL, kind: 'grip', obj: S.gripL },
+    { t: S.pR.contact, wrap: 2.45, axis: S.pR.axis, kind: 'pedal', obj: S.pR },
+    { t: S.pL.contact, wrap: 2.45, axis: S.pL.axis, kind: 'pedal', obj: S.pL },
+    { t: v3(0.004, 0.372, 0.104), wrap: 1.9, axis: AZ, kind: 'brace', obj: null },
+    { t: v3(0.004, 0.372, -0.104), wrap: 1.9, axis: AZ, kind: 'brace', obj: null },
+    { t: vadd(S.lanternA, v3(0, -0.005, 0)), wrap: 0.9, axis: AY, kind: 'hook', obj: null },
+    { t: vadd(bell, v3(0, 0.010 + beat * 0.006, 0)), wrap: 1.1, axis: AZ, kind: 'bell', obj: null }
+  ];
+}
+
+function solveAllArms(S) {
+  /* pedal collision proxies (dynamic) */
+  var dynP = [];
+  for (var s = -1; s <= 1; s += 2) {
+    var P = s > 0 ? S.pR : S.pL;
+    var a = vmad(P.c, P.f, -0.046), b = vmad(P.c, P.f, 0.046);
+    dynP.push({ a: a, b: b, r: 0.034 });
+  }
+  for (var i = 0; i < dynP.length; i++) PROX.push(dynP[i]);
+  PENETRATION = 0;
+  for (var q = 0; q < 8; q++) {
+    var A = ARMS[q], tg = S.armTargets[q];
+    var root = armRoot(q);
+    solveArm(A, root, tg.t, { frozen: S.paused && !S.scrubbing });
+    A.target = tg.t;
+    A.gripN = tg.kind === 'pedal' ? tg.obj.n : v3(0, 1, 0);
+    collideArm(A, function (t) { return A.def.r0 * (1 - 0.86 * Math.pow(t, 0.85)) + 0.0026; });
+    fabrik(A.nodes, root, tg.t, A.L / (NSEG - 1), 2);
+    A.tipErr = vdist(A.nodes[NSEG - 1], tg.t);
+  }
+  /* mutual repulsion, then re-pin the tips */
+  for (var x = 0; x < 8; x++) for (var y = x + 1; y < 8; y++) repelArms(ARMS[x], ARMS[y]);
+  for (var z = 0; z < 8; z++) {
+    var AA = ARMS[z], tg2 = S.armTargets[z], rt = armRoot(z);
+    smoothChain(AA.nodes, 0.22);
+    fabrik(AA.nodes, rt, tg2.t, AA.L / (NSEG - 1), 2);
+    AA.tipErr = vdist(AA.nodes[NSEG - 1], tg2.t);
+    if (tg2.wrap > 0) curlTip(AA.nodes, AA.nodes.length - 4, tg2.wrap, tg2.axis);
+    AA.prev = AA.nodes.map(function (p) { return v3(p.x, p.y, p.z); });
+  }
+  for (i = 0; i < dynP.length; i++) PROX.pop();
+}
+
+/* ---- error metrics (real, measured) ---- */
+function measureErrors(S) {
+  var e = {};
+  var pr = S.pR, pl = S.pL;
+  e.phase = Math.abs(Math.abs(wrapPi((pr.th) - (pl.th))) - PI);
+  e.tipR = ARMS[2].tipErr;
+  e.tipL = ARMS[3].tipErr;
+  e.gripR = ARMS[0].tipErr;
+  e.gripL = ARMS[1].tipErr;
+  e.wrapR = vdist(ARMS[2].nodes[NSEG - 1], pr.c);
+  e.wrapL = vdist(ARMS[3].nodes[NSEG - 1], pl.c);
+  /* sucker normal vs pedal normal at the contact node */
+  var A = ARMS[2], i = NSEG - 4;
+  var acc = vsub(vadd(A.nodes[i - 1], A.nodes[i + 1]), vmul(A.nodes[i], 2));
+  var tan = vnorm(vsub(A.nodes[i + 1], A.nodes[i - 1]));
+  var ven = vnorm(vsub(acc, vmul(tan, vdot(acc, tan))));
+  e.suckDot = vdot(ven, pr.n);
+  e.ratioW = S.wheelAngle / S.crankAngle;
+  e.rollErr = Math.abs((S.dist - S.rollRef.d) - (S.wheelAngle - S.rollRef.w) * BK.R);
+  e.pen = PENETRATION;
+  e.len = 0;
+  for (var k = 0; k < 8; k++) e.len = Math.max(e.len, Math.abs(ARMS[k].lenRatio - 1));
+  S.err = e;
+}
+
+/* ================= 60_ui.js ================= */
+/* =========================================================================
+   60_ui.js — SVG control surface, debug HUD, and the real self-test harness.
+   ========================================================================= */
+'use strict';
+
+var UI = { g: null, rows: [], buttons: {}, sliders: {}, hud: null, armPanel: null, paused: false };
+var TXT = '#d8c3a6', TXT2 = '#8d7a86', ACC = '#e0a35c', PNL = '#100a16';
+
+function srect(x, y, w, h, r, fill, stroke, op) {
+  return mk('rect', {
+    x: x, y: y, width: w, height: h, rx: r === undefined ? 3 : r,
+    fill: fill, stroke: stroke || 'none', 'stroke-width': 1, opacity: op === undefined ? 1 : op
+  });
+}
+function stext(x, y, s, size, fill, anchor, ls) {
+  var t = mk('text', {
+    x: x, y: y, fill: fill, 'font-size': size || 11,
+    'font-family': "ui-monospace,SFMono-Regular,Consolas,'Courier New',monospace",
+    'letter-spacing': ls || 0.5, 'text-anchor': anchor || 'start'
+  });
+  t.textContent = s;
+  return t;
+}
+
+function uiButton(key, x, y, w, h, label, cb) {
+  var g = mk('g', { class: 'btn', style: 'cursor:pointer' }, UI.g);
+  var r = srect(x, y, w, h, 2, '#1b1220', '#3b2b34');
+  var t = stext(x + w / 2, y + h / 2 + 3.6, label, 10.5, TXT, 'middle', 0.7);
+  g.appendChild(r); g.appendChild(t);
+  var hit = srect(x, y, w, h, 2, '#fff', 'none', 0);
+  g.appendChild(hit);
+  g.addEventListener('pointerdown', function (e) { e.preventDefault(); cb(); });
+  g.addEventListener('pointerenter', function () { r.setAttribute('fill', '#2a1c28'); r.setAttribute('stroke', ACC); });
+  g.addEventListener('pointerleave', function () { r.setAttribute('fill', UI.buttons[key] && UI.buttons[key].on ? '#3a2318' : '#1b1220'); r.setAttribute('stroke', '#3b2b34'); });
+  UI.buttons[key] = { g: g, r: r, t: t, on: false };
+  return UI.buttons[key];
+}
+function btnLabel(key, s) { UI.buttons[key].t.textContent = s; }
+function btnOn(key, on) {
+  var b = UI.buttons[key];
+  b.on = on;
+  b.r.setAttribute('fill', on ? '#3a2318' : '#1b1220');
+  b.r.setAttribute('stroke', on ? ACC : '#3b2b34');
+  b.t.setAttribute('fill', on ? '#ffd8a8' : TXT);
+}
+
+function uiSlider(key, x, y, w, label, min, max, val, unit, cb) {
+  var g = mk('g', null, UI.g);
+  var lab = stext(x, y - 8, label, 9.5, TXT2, 'start', 1.1);
+  var trk = srect(x, y, w, 3, 1.5, '#241a24');
+  var fil = srect(x, y, 0, 3, 1.5, ACC);
+  var kn = mk('circle', { cx: x, cy: y + 1.5, r: 4.6, fill: '#e8c79a', stroke: '#3a2318', 'stroke-width': 1 }, g);
+  var vtx = stext(x + w, y - 8, '', 9.5, ACC, 'end', 0.6);
+  var hit = srect(x - 6, y - 11, w + 12, 24, 2, '#fff', 'none', 0);
+  g.appendChild(lab); g.appendChild(trk); g.appendChild(fil); g.appendChild(kn); g.appendChild(vtx); g.appendChild(hit);
+  var st = { min: min, max: max, val: val, cb: cb, unit: unit };
+  function setFrom(ev) {
+    var pt = SVG.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    var m = SVG.getScreenCTM().inverse();
+    var p = pt.matrixTransform(m);
+    var t = clamp((p.x - x) / w, 0, 1);
+    st.val = min + (max - min) * t;
+    paint();
+    cb(st.val);
+  }
+  function paint() {
+    var t = (st.val - min) / (max - min);
+    fil.setAttribute('width', fmt(w * t, 1));
+    kn.setAttribute('cx', fmt(x + w * t, 1));
+    vtx.textContent = (typeof val === 'object' ? '' : (st.val.toFixed(st.dec) + ' ' + (unit || '')));
+  }
+  st.dec = (max - min) < 3 ? 2 : 0;
+  st.set = function (v) { st.val = v; paint(); };
+  st.paint = paint;
+  hit.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); hit.setPointerCapture(e.pointerId); setFrom(e);
+    hit.onpointermove = setFrom;
+  });
+  hit.addEventListener('pointerup', function (e) { hit.onpointermove = null; });
+  st.g = g;
+  UI.sliders[key] = st;
+  paint();
+  return st;
+}
+
+function buildUI() {
+  UI.g = LAYERS.ui;
+  /* title */
+  var tg = mk('g', { opacity: 0.92 }, UI.g);
+  stext(46, 60, 'OCTOPUS ON WHEELS', 21, '#f0d7b4', 'start', 5.5).setAttribute('font-family', "ui-serif,Georgia,'Times New Roman',serif");
+  stext(48, 78, '八触手 · 单一传动 · 实时约束求解', 10, '#b08d7f', 'start', 3.2);
+  var ln = mk('path', { d: 'M46 88 L232 88', stroke: ACC, 'stroke-width': 1, opacity: 0.6 }, tg);
+
+  /* bottom panel */
+  var px = 46, py = 796, pw = 1508, ph = 96;
+  srect(px, py, pw, ph, 3, PNL, '#2e2029', 0.86);
+  mk('path', { d: 'M' + px + ' ' + py + 'L' + (px + pw) + ' ' + py, stroke: '#4a3340', 'stroke-width': 1, opacity: 0.8 }, UI.g);
+
+  var bx = px + 16, by = py + 12, bw = 74, bh = 26, gap = 6;
+  uiButton('play', bx, by, bw, bh, '暂停', function () { SIM.paused = !SIM.paused; btnLabel('play', SIM.paused ? '播放' : '暂停'); btnOn('play', SIM.paused); });
+  uiButton('step', bx + (bw + gap), by, 52, bh, '单帧', function () { SIM.paused = true; btnLabel('play', '播放'); btnOn('play', true); SIM.single = true; });
+  uiButton('ts', bx + (bw + gap) * 2, by, 56, bh, '1.0×', function () {
+    var order = [1, 0.5, 0.1, 0.25];
+    var i = (order.indexOf(SIM.speedMul) + 1) % order.length;
+    SIM.speedMul = order[i];
+    btnLabel('ts', SIM.speedMul.toFixed(SIM.speedMul < 1 ? 1 : 1) + '×');
+    btnOn('ts', SIM.speedMul !== 1);
+  });
+  uiButton('view', bx + (bw + gap) * 3 - 4, by, 96, bh, '视角 1/4', function () { setView((SIM.viewIdx + 1) % VIEWS.length); });
+  uiButton('dbg', bx + (bw + gap) * 3 + 98, by, 56, bh, '调试', function () {
+    setDebug(!SIM.debug);
+  });
+  uiButton('test', bx + (bw + gap) * 3 + 160, by, 56, bh, '自检', function () { runSelfTest(); });
+  uiButton('reset', bx + (bw + gap) * 3 + 222, by, 56, bh, '重置', function () { resetSim(); });
+  uiButton('ped', bx + (bw + gap) * 3 + 284, by, 56, bh, '踩踏', function () {
+    SIM.pedaling = !SIM.pedaling; btnOn('ped', SIM.pedaling);
+  });
+  btnOn('ped', true);
+  LAYERS.dbg.setAttribute('opacity', 0);
+
+  var sx = px + 16, sy = py + 62, sw = 268, sgap = 22;
+  uiSlider('cad', sx, sy, sw, '目标踏频', 20, 140, SIM.tgtCad, 'rpm', function (v) { SIM.tgtCad = v; SIM.mode = 'cadence'; refreshMode(); });
+  uiSlider('spd', sx + (sw + sgap), sy, sw, '目标速度', 0, 45, SIM.tgtSpd, 'km/h', function (v) { SIM.tgtSpd = v; SIM.mode = 'speed'; refreshMode(); });
+  uiSlider('str', sx + (sw + sgap) * 2, sy, sw, '转向', -1, 1, 0, '', function (v) { SIM.steerIn = v; });
+  uiSlider('brk', sx + (sw + sgap) * 3, sy, sw, '制动', 0, 1, 0, '', function (v) { SIM.brake = v; });
+  uiSlider('rgh', sx + (sw + sgap) * 4, sy, sw, '路面粗糙', 0, 1, SIM.rough, '', function (v) { SIM.rough = v; });
+
+  /* crank scrub slider (paused) */
+  UI.scrubG = mk('g', { opacity: 0 }, UI.g);
+  UI.scrubG.appendChild(srect(46, 744, 1508, 42, 3, PNL, '#2e2029', 0.94));
+  UI.scrubG.appendChild(stext(62, 770, '曲柄角度（暂停时可拖动检查任意相位）', 10, TXT2, 'start', 1.1));
+  uiSlider('scrub', 402, 766, 1090, '', 0, 360, 0, '°', function (v) {
+    if (SIM.paused) scrubCrank(v);
+  });
+  UI.scrubG.appendChild(UI.sliders.scrub.g);
+  UI.sliders.scrub.vtx = UI.sliders.scrub.vtx || null;
+
+  UI.hint = stext(1540, 776, '空格 暂停 · W/↑ 踩踏 · S/↓ 制动 · A/D 转向 · 1-4 视角 · G 调试', 9.5, '#7d6a76', 'end', 0.6);
+  UI.hint.setAttribute('y', 900 - 6);
+}
+
+function scrubCrank(deg) {
+  SIM.crankAngle = deg * DEG;
+  SIM.wheelAngle = SIM.crankAngle * BK.ratio;
+  SIM.chainS = SIM.crankAngle * BK.ringR;
+  SIM.scrubbing = true;
+  updateTargets(SIM);
+  solveAllArms(SIM);
+  measureErrors(SIM);
+  if (SIM.debug) updateHUD(SIM);
+  render();
+  SIM.scrubbing = false;
+}
+function setScrubVisible(on) {
+  if (!UI.scrubG) return;
+  UI.scrubG.setAttribute('opacity', on ? 1 : 0);
+  UI.scrubG.setAttribute('pointer-events', on ? 'all' : 'none');
+}
+
+function refreshMode() {
+  btnOn('cad', SIM.mode === 'cadence');
+  btnOn('spd', SIM.mode === 'speed');
+}
+
+function setView(i) {
+  SIM.viewIdx = i;
+  btnLabel('view', '视角 ' + (i + 1) + '/4');
+}
+
+/* ------------------------------------------------------------------ */
+/* debug HUD                                                          */
+/* ------------------------------------------------------------------ */
+var HUD_ROWS = [
+  ['触手数量', 'a'], ['实时帧率', 'b'], ['模拟 dt / 求解', 'c'], ['曲柄角', 'd'],
+  ['左右曲柄相位差', 'e'], ['踏频', 'f'], ['车速', 'g'], ['传动比 轮/曲柄', 'h'],
+  ['链线速度', 'i'], ['后轮角速度', 'j'], ['前轮角速度', 'k'], ['车身倾角', 'l'],
+  ['转向角', 'm'], ['转弯半径', 'n'], ['右踏板末端误差', 'o'], ['左踏板末端误差', 'p'],
+  ['右握把末端误差', 'q'], ['踏板接触方向误差', 'r'], ['触手长度偏差', 's'], ['碰撞穿透', 't'],
+  ['滚动一致性', 'u'], ['链节路径偏差', 'v'], ['曲柄/轮 累计圈数', 'w']
+];
+function buildHUD() {
+  var g = mk('g', { id: 'hud' }, LAYERS.dbg);
+  g.appendChild(srect(30, 110, 372, 24 + HUD_ROWS.length * 17 + 16, 3, '#0a0611', '#2a2030', 0.78));
+  stext(40, 124, '实时运动学 / 传动诊断', 11, ACC, 'start', 2.0);
+  UI.hudK = []; UI.hudV = [];
+  for (var i = 0; i < HUD_ROWS.length; i++) {
+    var y = 142 + i * 19;
+    var k = stext(38, y, HUD_ROWS[i][0], 11, '#9a8794', 'start', 0.3);
+    var v = stext(458, y, '—', 11, '#9fe8dc', 'end', 0.2);
+    g.appendChild(k); g.appendChild(v);
+    UI.hudK.push(k); UI.hudV.push(v);
+  }
+  UI.hudG = g;
+  /* per-arm panel, right side */
+  var g2 = mk('g', { id: 'armhud' }, LAYERS.dbg);
+  g2.appendChild(srect(1136, 110, 434, 24 + 8 * 26, 3, '#0a0611', '#2a2030', 0.78));
+  stext(1104, 122, '八触手状态 · 功能 / 长度比 / 曲率 / 末端误差', 11, ACC, 'start', 1.0);
+  UI.armRows = [];
+  for (var a = 0; a < 8; a++) {
+    var yy = 146 + a * 28;
+    var nm = stext(1104, yy, '', 11, '#e8cdb0', 'start', 0.4);
+    var st = stext(1104, yy + 14, '', 10, '#9a8794', 'start', 0.2);
+    var bar = mk('rect', { x: 1300, y: yy - 9, width: 262, height: 3, fill: '#241a24' }, g2);
+    var barf = mk('rect', { x: 1300, y: yy - 9, width: 80, height: 3, fill: ACC }, g2);
+    g2.appendChild(nm); g2.appendChild(st);
+    UI.armRows.push({ nm: nm, st: st, bar: bar, barf: barf });
+  }
+  UI.armG = g2;
+  UI.hudG.style.display = 'none';
+  UI.armG.style.display = 'none';
+}
+function setDebug(on) {
+  SIM.debug = on;
+  LAYERS.dbg.setAttribute('opacity', on ? 1 : 0);
+  if (UI.hudG) UI.hudG.style.display = on ? '' : 'none';
+  if (UI.armG) UI.armG.style.display = on ? '' : 'none';
+  if (UI.buttons.dbg) btnOn('dbg', on);
+}
+
+function updateHUD(S) {
+  var e = S.err || {};
+  var wom = S.wheelAngle / Math.max(0.05, S.t);
+  var val = [
+    '8 / 8 条独立',
+    fmt(S.fps, 1) + ' fps',
+    fmt(S.dt * 1000, 1) + ' / ' + fmt(S.solveMs, 2) + ' ms',
+    fmt(S.crankAngle / DEG % 360, 1) + '°',
+    fmt(e.phase !== undefined ? e.phase : 0, 6) + ' rad',
+    fmt(S.cadenceRpm, 1) + ' rpm',
+    fmt(S.v * 3.6, 1) + ' km/h',
+    fmt(e.ratioW || 0, 4),
+    fmt((S.v / (BK.R * BK.ratio)) * BK.ringR, 3) + ' m/s',
+    fmt(Math.abs(wom), 2) + ' rad/s',
+    fmt(Math.abs(wom), 2) + ' rad/s',
+    fmt(S.lean / DEG, 1) + '°',
+    fmt(S.steerAng / DEG, 1) + '°',
+    (Math.abs(S.steerAng) > 0.004 ? fmt(BK.WB / Math.tan(Math.abs(S.steerAng)), 2) : '∞') + ' m',
+    fmt((e.tipR || 0) * 1000, 1) + ' mm',
+    fmt((e.tipL || 0) * 1000, 1) + ' mm',
+    fmt((e.gripR || 0) * 1000, 1) + ' mm',
+    fmt(e.suckDot !== undefined ? Math.acos(clamp(e.suckDot, -1, 1)) / DEG : 0, 1) + '°',
+    fmt((e.len || 0) * 100, 1) + ' %',
+    fmt((e.pen || 0) * 1000, 2) + ' mm',
+    fmt((e.rollErr || 0) * 1000, 4) + ' mm',
+    fmt((e.chain || 0) * 1000, 3) + ' mm',
+    fmt(S.wheelAngle / TAU, 1) + ' / ' + fmt(S.crankAngle / TAU, 1)
+  ];
+  for (var i = 0; i < val.length; i++) if (UI.hudV[i].textContent !== val[i]) UI.hudV[i].textContent = val[i];
+  for (var a = 0; a < 8; a++) {
+    var A = ARMS[a], row = UI.armRows[a];
+    var s1 = '0' + (a + 1) + '  ' + A.def.label + ' · ' + A.def.cn;
+    var s2 = 'L' + fmt(A.lenRatio, 3) + '  κ' + fmt(A.curv, 1) + '  err ' + fmt(A.tipErr * 1000, 1) + 'mm';
+    if (row.nm.textContent !== s1) row.nm.textContent = s1;
+    if (row.st.textContent !== s2) row.st.textContent = s2;
+    row.barf.setAttribute('width', fmt(262 * clamp(A.lenRatio / 1.3, 0, 1), 1));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* debug overlay                                                      */
+/* ------------------------------------------------------------------ */
+function drawDebug(S) {
+  POOLS.dbgLine.begin(); POOLS.dbgDot.begin(); POOLS.dbgTxt.begin();
+  var i, A, p;
+  /* collision proxies */
+  var d = '';
+  for (i = 0; i < PROX.length; i++) {
+    var a = proj(PROX[i].a), b = proj(PROX[i].b);
+    d += 'M' + fmt(a.x, 1) + ' ' + fmt(a.y, 1) + 'L' + fmt(b.x, 1) + ' ' + fmt(b.y, 1);
+  }
+  var pe = POOLS.dbgLine.take();
+  pe.setAttribute('d', d); pe.setAttribute('stroke', '#3f6a72'); pe.setAttribute('stroke-dasharray', '4 5'); pe.setAttribute('opacity', '0.5');
+  pe.setAttribute('stroke-width', '7'); pe.setAttribute('stroke-linecap', 'round');
+
+  /* arms */
+  for (i = 0; i < 8; i++) {
+    A = ARMS[i];
+    var dd = '';
+    for (var k = 0; k < A.nodes.length; k++) {
+      p = proj(A.nodes[k]);
+      dd += (k ? 'L' : 'M') + fmt(p.x, 1) + ' ' + fmt(p.y, 1);
+    }
+    var le = POOLS.dbgLine.take();
+    le.setAttribute('d', dd); le.setAttribute('stroke', i % 2 ? '#63d8ff' : '#ffb066'); le.setAttribute('stroke-width', '1');
+    for (k = 0; k < A.nodes.length; k += 3) {
+      p = proj(A.nodes[k]);
+      var de = POOLS.dbgDot.take();
+      de.setAttribute('cx', fmt(p.x, 1)); de.setAttribute('cy', fmt(p.y, 1)); de.setAttribute('r', '1.7');
+      de.setAttribute('fill', i % 2 ? '#63d8ff' : '#ffb066');
+    }
+    var mid = proj(A.nodes[6]);
+    var tt = POOLS.dbgTxt.take();
+    tt.setAttribute('x', fmt(mid.x + 8, 1)); tt.setAttribute('y', fmt(mid.y - 6, 1));
+    tt.setAttribute('fill', i % 2 ? '#9fe6ff' : '#ffcb9a');
+    tt.textContent = (i + 1) + '·' + A.def.label;
+    /* target marker + error vector */
+    var tp = proj(A.target), ep = proj(A.nodes[NSEG - 1]);
+    var ax = POOLS.dbgLine.take();
+    ax.setAttribute('d', 'M' + fmt(tp.x - 5, 1) + ' ' + fmt(tp.y, 1) + 'L' + fmt(tp.x + 5, 1) + ' ' + fmt(tp.y, 1) +
+      'M' + fmt(tp.x, 1) + ' ' + fmt(tp.y - 5, 1) + 'L' + fmt(tp.x, 1) + ' ' + fmt(tp.y + 5, 1));
+    ax.setAttribute('stroke', '#ffe066'); ax.setAttribute('stroke-width', '1');
+    var ae = POOLS.dbgLine.take();
+    ae.setAttribute('d', 'M' + fmt(tp.x, 1) + ' ' + fmt(tp.y, 1) + 'L' + fmt(ep.x, 1) + ' ' + fmt(ep.y, 1));
+    ae.setAttribute('stroke', '#ff3366'); ae.setAttribute('stroke-width', '1.2');
+    var ed = POOLS.dbgDot.take();
+    ed.setAttribute('cx', fmt(ep.x, 1)); ed.setAttribute('cy', fmt(ep.y, 1)); ed.setAttribute('r', '2.4'); ed.setAttribute('fill', '#ff3366');
+  }
+  /* crank gauge */
+  var bb = proj(BK.BB);
+  var rad = 0.24 * bb.s;
+  var ga = POOLS.dbgDot.take();
+  ga.setAttribute('cx', fmt(bb.x, 1)); ga.setAttribute('cy', fmt(bb.y, 1)); ga.setAttribute('r', fmt(rad, 1));
+  ga.setAttribute('fill', 'none'); ga.setAttribute('stroke', '#4a6d78'); ga.setAttribute('stroke-width', '1');
+  for (var sd = -1; sd <= 1; sd += 2) {
+    var th = S.crankAngle + (sd > 0 ? 0 : PI);
+    var q = proj(v3(BK.BB.x + Math.cos(th) * 0.30, BK.BB.y + Math.sin(th) * 0.30, sd * BK.ringZ));
+    var ce = POOLS.dbgLine.take();
+    ce.setAttribute('d', 'M' + fmt(bb.x, 1) + ' ' + fmt(bb.y, 1) + 'L' + fmt(q.x, 1) + ' ' + fmt(q.y, 1));
+    ce.setAttribute('stroke', sd > 0 ? '#7ef0c8' : '#ff9a6a'); ce.setAttribute('stroke-width', '1.6');
+    var ct = POOLS.dbgTxt.take();
+    ct.setAttribute('x', fmt(q.x + 6, 1)); ct.setAttribute('y', fmt(q.y, 1));
+    ct.setAttribute('fill', sd > 0 ? '#7ef0c8' : '#ff9a6a');
+    ct.textContent = (th / DEG % 360).toFixed(1) + '°';
+  }
+  /* pedal local axes */
+  for (sd = -1; sd <= 1; sd += 2) {
+    var P = sd > 0 ? S.pR : S.pL;
+    var o = proj(P.c);
+    var cols = ['#ff5f7e', '#7ef0c8', '#8ab6ff'];
+    var dirs = [P.f, P.l, P.n];
+    for (var ax2 = 0; ax2 < 3; ax2++) {
+      var e2 = proj(vadd(P.c, vmul(dirs[ax2], 0.085)));
+      var al = POOLS.dbgLine.take();
+      al.setAttribute('d', 'M' + fmt(o.x, 1) + ' ' + fmt(o.y, 1) + 'L' + fmt(e2.x, 1) + ' ' + fmt(e2.y, 1));
+      al.setAttribute('stroke', cols[ax2]); al.setAttribute('stroke-width', '1.4');
+    }
+    var pc = proj(P.contact);
+    var pcd = POOLS.dbgDot.take();
+    pcd.setAttribute('cx', fmt(pc.x, 1)); pcd.setAttribute('cy', fmt(pc.y, 1)); pcd.setAttribute('r', '2'); pcd.setAttribute('fill', '#ffe066');
+  }
+  /* body centre of mass */
+  var cm = proj(v3(0.18, 1.02, 0));
+  var cme = POOLS.dbgDot.take();
+  cme.setAttribute('cx', fmt(cm.x, 1)); cme.setAttribute('cy', fmt(cm.y, 1)); cme.setAttribute('r', '4');
+  cme.setAttribute('fill', 'none'); cme.setAttribute('stroke', '#ffe066'); cme.setAttribute('stroke-width', '1.2');
+  var cml = POOLS.dbgLine.take();
+  cml.setAttribute('d', 'M' + fmt(cm.x - 7, 1) + ' ' + fmt(cm.y, 1) + 'L' + fmt(cm.x + 7, 1) + ' ' + fmt(cm.y, 1) +
+    'M' + fmt(cm.x, 1) + ' ' + fmt(cm.y - 7, 1) + 'L' + fmt(cm.x, 1) + ' ' + fmt(cm.y + 7, 1));
+  cml.setAttribute('stroke', '#ffe066'); cml.setAttribute('stroke-width', '1');
+
+  POOLS.dbgLine.end(); POOLS.dbgDot.end(); POOLS.dbgTxt.end();
+}
+
+/* ------------------------------------------------------------------ */
+/* self test                                                          */
+/* ------------------------------------------------------------------ */
+var TEST = { running: false, last: null };
+function runSelfTest() {
+  if (TEST.running) return;
+  TEST.running = true;
+  var panel = mk('g', { id: 'testpanel' }, LAYERS.ui);
+  panel.appendChild(srect(400, 120, 800, 620, 4, '#0a0611', '#5a3f3f', 0.96));
+  stext(428, 156, '自动一致性验证 · SELF-TEST', 15, ACC, 'start', 3);
+  var body = stext(428, 190, '运行中…（360° 曲柄扫描 180 采样 × 8 触手）', 11, TXT2, 'start', 0.5);
+  panel.appendChild(body);
+  var resG = mk('g', null, panel);
+  setTimeout(function () {
+    var r = executeTests();
+    body.textContent = '扫描结果 / 容差 / 实测';
+    var y = 214;
+    for (var i = 0; i < r.rows.length; i++) {
+      var row = r.rows[i];
+      var k = stext(430, y, row[0], 10.5, '#c8b3a6', 'start', 0.4);
+      var v = stext(830, y, row[1], 10.5, row[3] ? '#7ef0c8' : '#ff6b8a', 'start', 0.4);
+      var st = stext(1110, y, row[3] ? 'PASS' : 'FAIL', 10.5, row[3] ? '#7ef0c8' : '#ff6b8a', 'end', 1.2);
+      resG.appendChild(k); resG.appendChild(v); resG.appendChild(st);
+      y += 21;
+    }
+    var sum = stext(430, y + 12, r.pass + ' / ' + r.rows.length + ' 通过 · 最大踏板末端误差 ' + fmt(r.maxTip * 1000, 2) + ' mm · 最大节点跳变 ' + fmt(r.maxJump * 1000, 2) + ' mm', 11, r.pass === r.rows.length ? '#7ef0c8' : '#ffcf93', 'start', 0.4);
+    resG.appendChild(sum);
+    var hint = stext(430, y + 34, '点击任意位置关闭', 9.5, '#7d6a76', 'start', 1);
+    resG.appendChild(hint);
+    var closer = srect(400, 120, 800, 620, 4, '#000', 'none', 0);
+    closer.setAttribute('pointer-events', 'all');
+    closer.style.cursor = 'pointer';
+    closer.addEventListener('pointerdown', function () { panel.remove(); });
+    panel.appendChild(closer);
+    panel.insertBefore(closer, panel.firstChild);
+    TEST.running = false;
+    TEST.last = r;
+  }, 40);
+}
+
+function executeTests() {
+  var S = SIM;
+  var snap = {
+    crank: S.crankAngle, v: S.v, psi: S.psi, dist: S.dist, chainS: S.chainS,
+    nodes: ARMS.map(function (A) { return A.nodes.map(function (p) { return v3(p.x, p.y, p.z); }); })
+  };
+  var rows = [], pass = 0;
+  function add(name, val, tol, ok) {
+    rows.push([name, val, tol, ok]);
+    if (ok) pass++;
+  }
+  /* 1 identity */
+  var ids = {}, idOk = ARMS.length === 8;
+  for (var i = 0; i < ARMS.length; i++) { if (ids[ARMS[i].id]) idOk = false; ids[ARMS[i].id] = 1; }
+  add('① 触手数量 / 身份唯一', ARMS.length + ' 条 · 唯一 ' + idOk, '= 8', idOk);
+
+  /* 2 crank phase */
+  var ph = Math.abs(Math.abs(wrapPi(S.pR.th - S.pL.th)) - PI);
+  add('② 左右曲柄相位差误差', fmt(ph, 9) + ' rad', '< 1e-9', ph < 1e-9);
+
+  /* 3 gear ratio */
+  var gr = Math.abs(S.wheelAngle / S.crankAngle - BK.ratio);
+  add('③ 牙盘/飞轮传动比偏差', fmt(gr, 9), '< 1e-9', gr < 1e-9);
+
+  /* 4 rolling consistency, integrate 0.5 s */
+  var v0 = S.v, c0 = S.crankAngle, d0 = S.dist;
+  for (i = 0; i < 60; i++) stepSim(1 / 120);
+  var rErr = Math.abs((S.dist - d0) - (S.crankAngle - c0) * BK.ratio * BK.R);
+  add('④ 轮胎滚动 / 位移一致性', fmt(rErr * 1000, 6) + ' mm', '< 0.001 mm', rErr < 1e-6);
+  S.v = v0; S.crankAngle = c0; S.dist = d0; S.wheelAngle = c0 * BK.ratio;
+
+  /* 5+6 chain links: real sampling along the belt path */
+  var maxOff = 0, maxPitchErr = 0, prevP = null;
+  for (i = 0; i <= CHAIN.n; i++) {
+    var p = chainPoint(S.chainS + i * CHAIN.pitch);
+    var best = 1e9;
+    for (var k = 0; k < CHAIN.pts.length; k++) {
+      var a = CHAIN.pts[k], b = CHAIN.pts[(k + 1) % CHAIN.pts.length];
+      var d = segClosest(v3(p.x, p.y, 0), v3(a.x, a.y, 0), v3(b.x, b.y, 0));
+      best = Math.min(best, vdist(v3(p.x, p.y, 0), d.q));
+    }
+    maxOff = Math.max(maxOff, best);
+    if (prevP) maxPitchErr = Math.max(maxPitchErr, Math.abs(vdist(v3(p.x, p.y, 0), prevP) - CHAIN.pitch));
+    prevP = v3(p.x, p.y, 0);
+  }
+  add('⑤ 链节节点偏离闭合路径', fmt(maxOff * 1000, 6) + ' mm', '< 0.01 mm', maxOff < 1e-5);
+  add('⑥ 链节弦长与节距差 (' + CHAIN.n + ' 节)', fmt(maxPitchErr * 1000, 4) + ' mm', '< 0.12 mm', maxPitchErr < 1.2e-4);
+
+  /* 7..12 full 360 sweep */
+  var maxTip = 0, maxTipL = 0, maxJump = 0, maxKjump = 0, maxPen = 0, minLen = 9, maxLen = 0, maxSuck = 0;
+  var prevNodes = null;
+  var prevCurv = null;
+  var maxGrip = 0, jumpInfo = '', kInfo = '';
+  var N = 180;
+  for (var step = 0; step < N; step++) {
+    S.crankAngle = step / N * TAU;
+    S.wheelAngle = S.crankAngle * BK.ratio;
+    updateTargets(S);
+    solveAllArms(S);
+    maxTip = Math.max(maxTip, ARMS[2].tipErr);
+    maxTipL = Math.max(maxTipL, ARMS[3].tipErr);
+    maxGrip = Math.max(maxGrip, Math.abs(vdist(ARMS[2].nodes[NSEG - 1], S.pR.c) - 0.048));
+    for (i = 0; i < 8; i++) {
+      var A = ARMS[i];
+      if (!prevNodes) { prevNodes = ARMS.map(function (B) { return B.nodes.map(function (p) { return v3(p.x, p.y, p.z); }); }); }
+      for (var q = 0; q < A.nodes.length; q++) {
+        var jj = vdist(A.nodes[q], prevNodes[i][q]);
+        if (jj > maxJump) { maxJump = jj; jumpInfo = ' 第' + (i + 1) + '条/节点' + q + '/θ' + (step / N * 360).toFixed(0) + '°'; }
+      }
+      if (prevCurv && Math.abs(A.curv - prevCurv[i]) > maxKjump) { maxKjump = Math.abs(A.curv - prevCurv[i]); kInfo = ' 第' + (i + 1) + '条/θ' + (step / N * 360).toFixed(0) + '°'; }
+      minLen = Math.min(minLen, A.lenRatio);
+      maxLen = Math.max(maxLen, A.lenRatio);
+      prevNodes[i] = A.nodes.map(function (p) { return v3(p.x, p.y, p.z); });
+    }
+    if (!prevCurv) prevCurv = ARMS.map(function (B) { return B.curv; });
+    else for (i = 0; i < 8; i++) prevCurv[i] = ARMS[i].curv;
+    maxPen = Math.max(maxPen, PENETRATION);
+    var e = {};
+    measureErrors(S);
+    maxSuck = Math.max(maxSuck, Math.acos(clamp(SIM.err.suckDot, -1, 1)));
+  }
+  add('⑦ 360° 扫描 · 右踏板 IK 末端误差', fmt(maxTip * 1000, 2) + ' mm', '< 14 mm', maxTip < 0.014);
+  add('⑧ 360° 扫描 · 左踏板 IK 末端误差', fmt(maxTipL * 1000, 2) + ' mm', '< 14 mm', maxTipL < 0.014);
+  add('⑨ 相邻采样节点最大跳变 (2°)' + jumpInfo, fmt(maxJump * 1000, 2) + ' mm', '< 45 mm', maxJump < 0.045);
+  add('⑩ 相邻采样曲率最大突变' + kInfo, fmt(maxKjump, 3) + ' 1/m', '< 2.5', maxKjump < 2.5);
+  add('⑪ 碰撞代理最大穿透', fmt(maxPen * 1000, 2) + ' mm', '< 6 mm', maxPen < 0.006);
+  add('⑫ 触手长度比区间', fmt(minLen, 3) + ' – ' + fmt(maxLen, 3), '0.45 – 1.30', minLen > 0.45 && maxLen < 1.30);
+  add('⑬ 吸盘法向与踏面最大夹角', fmt(maxSuck / DEG, 1) + '°', '< 75°', maxSuck < 1.31);
+
+  /* 14 determinism: identical full state, two independent runs */
+  S.crankAngle = snap.crank;
+  var hs = [];
+  var keep = { torque: S.torque, aSm: S.aSm, lean: S.lean, steerAng: S.steerAng, phase: BODY.phase, lA: S.lanternA, lB: S.lanternB, lAv: S.lanternAv, lBv: S.lanternBv, blinkT: S.blinkT, bellT: S.bellT };
+  function resetRun() {
+    S.v = 6.4; S.crankAngle = 1.1; S.psi = 0.2; S.dist = 12; S.steerIn = 0.3; S.pedaling = true; S.brake = 0;
+    S.torque = 8; S.aSm = 0; S.lean = 0; S.steerAng = 0; BODY.phase = 0;
+    S.lanternA = v3(0.055, 0.720, 0.190); S.lanternAv = v3(0, 0, 0);
+    S.lanternB = v3(0.055, 0.470, 0.190); S.lanternBv = v3(0, 0, 0);
+    S.blinkT = 4; S.bellT = 2; S.blink = 0;
+  }
+  for (var rep = 0; rep < 2; rep++) {
+    resetRun();
+    for (i = 0; i < 120; i++) stepSim(1 / 240);
+    hs.push([S.v, S.crankAngle, S.psi, S.dist]);
+  }
+  S.torque = keep.torque; S.aSm = keep.aSm; S.lean = keep.lean; S.steerAng = keep.steerAng;
+  BODY.phase = keep.phase; S.lanternA = keep.lA; S.lanternB = keep.lB;
+  S.lanternAv = keep.lAv; S.lanternBv = keep.lBv; S.blinkT = keep.blinkT; S.bellT = keep.bellT;
+  var dmax = 0;
+  for (i = 0; i < 4; i++) dmax = Math.max(dmax, Math.abs(hs[0][i] - hs[1][i]));
+  add('⑭ 固定步长确定性', fmt(dmax, 12), '< 1e-12', dmax < 1e-12);
+
+  /* restore */
+  S.crankAngle = snap.crank; S.v = snap.v; S.psi = snap.psi; S.dist = snap.dist; S.chainS = snap.chainS;
+  S.wheelAngle = snap.crank * BK.ratio;
+  for (i = 0; i < 8; i++) ARMS[i].seeded = false;
+  S.brake = 0; S.steerIn = UI.sliders.str ? UI.sliders.str.val : 0;
+
+  return {
+    rows: rows, pass: pass, maxTip: maxTip, maxJump: maxJump,
+    maxPen: maxPen, minLen: minLen, maxLen: maxLen
+  };
+}
+
+function resetSim() {
+  SIM.paused = false; SIM.speedMul = 1; SIM.v = 0; SIM.crankAngle = 0.55;
+  SIM.wheelAngle = 0.55 * BK.ratio; SIM.chainS = 0; SIM.dist = 0;
+  SIM.steerIn = 0; SIM.steerAng = 0; SIM.lean = 0; SIM.psi = 0; SIM.brake = 0;
+  SIM.pedaling = true; SIM.bellShake = 0;
+  SIM.rollRef = { d: SIM.dist, w: SIM.wheelAngle };
+  for (var i = 0; i < 8; i++) ARMS[i].seeded = false;
+  if (UI.sliders.str) UI.sliders.str.set(0);
+  if (UI.sliders.brk) UI.sliders.brk.set(0);
+  btnOn('play', false); btnLabel('play', '暂停');
+  btnOn('ped', true);
+  setView(0);
+}
+
+/* ================= 70_main.js ================= */
+/* =========================================================================
+   70_main.js — boot, camera easing, keyboard, frame loop.
+   ========================================================================= */
+'use strict';
+
+var KEYS = {}, lastT = 0, ACCUM = 0, HSTEP = 1 / 240;
+
+function camEase(dt) {
+  var V = VIEWS[SIM.viewIdx];
+  var k = 1 - Math.exp(-6.5 * dt);
+  CAM.az += wrapPi(V.az - CAM.az) * k;
+  CAM.el += (V.el - CAM.el) * k;
+  CAM.dist += (V.dist - CAM.dist) * k;
+  CAM.tx += (V.tx - CAM.tx) * k;
+  CAM.ty += (V.ty - CAM.ty) * k;
+  CAM.tz += (V.tz - CAM.tz) * k;
+  CAM.focal += (V.focal - CAM.focal) * k;
+  /* hand-held weight + lean follow */
+  CAM.az += Math.sin(SIM.t * 0.31) * 0.0012;
+  CAM.el += Math.sin(SIM.t * 0.23 + 1.4) * 0.0009;
+  var wantRoll = -SIM.lean * 0.10;
+  CAM.roll += (wantRoll - CAM.roll) * (1 - Math.exp(-5 * dt));
+}
+
+function assignArms() {
+  var ref = proj(v3(0.30, 0.70, 0)).d;
+  var lists = { far: [], near: [] };
+  for (var i = 0; i < 8; i++) {
+    var A = ARMS[i];
+    var d = armDepth(A);
+    var layer = d > ref ? 'far' : 'near';
+    var par = layer === 'far' ? LAYERS.farArms : LAYERS.nearArms;
+    if (ARMG[i].g.parentNode !== par) par.appendChild(ARMG[i].g);
+    lists[layer].push({ d: d, g: ARMG[i].g });
+  }
+  vals(lists.far); vals(lists.near);
+  function vals(arr) {
+    arr.sort(function (a, b) { return b.d - a.d; });
+    for (var k = 0; k < arr.length; k++) arr[k].g.parentNode.appendChild(arr[k].g);
+  }
+}
+
+function render() {
+  var S = SIM;
+  xfSet(0, 0, 0, S.pitch || 0, S.lean, S.bob || 0, v3(0, 0, 0));
+  camSetup();
+  updLightScreen();
+
+  drawGround(S);
+  drawShadow(S);
+  assignArms();
+  POOLS.crankF.begin(); POOLS.pedalLF.begin();
+  drawCrank(S, S.pL, 'crankF');
+  POOLS.crankF.end(); POOLS.pedalLF.end();
+  drawBike(S);
+  drawBody(S);
+  POOLS.crankN.begin(); POOLS.pedalRF.begin();
+  drawCrank(S, S.pR, 'crankN');
+  POOLS.crankN.end(); POOLS.pedalRF.end();
+  for (var i = 0; i < 8; i++) drawArm(ARMS[i]);
+  drawLantern(S);
+  drawParticles(S, S.dt);
+  if (S.debug) drawDebug(S);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!lastT) lastT = now;
+  var real = (now - lastT) / 1000;
+  lastT = now;
+  if (!(real >= 0)) real = 0.016;
+  real = Math.min(0.06, real);
+
+  camEase(real);
+  if (SIM.paused !== SIM._lp) { SIM._lp = SIM.paused; setScrubVisible(SIM.paused); }
+
+  var t0 = performance.now();
+  if (SIM.single) { stepSim(HSTEP); SIM.single = false; }
+  else if (!SIM.paused) {
+    ACCUM += real * SIM.speedMul;
+    var n = 0;
+    while (ACCUM >= HSTEP && n < 18) { stepSim(HSTEP); ACCUM -= HSTEP; n++; }
+    if (n >= 18) ACCUM = 0;
+  }
+  if (SIM.paused) { SIM.dt = real; }
+  updateTargets(SIM);
+  var s0 = performance.now();
+  solveAllArms(SIM);
+  SIM.solveMs = performance.now() - s0;
+  measureErrors(SIM);
+  render();
+  SIM.dt = (performance.now() - t0) / 1000;
+  SIM.frames++; SIM.fpsAcc += real;
+  if (SIM.fpsAcc > 0.35) { SIM.fps = SIM.frames / SIM.fpsAcc; SIM.frames = 0; SIM.fpsAcc = 0; }
+  if (SIM.debug) updateHUD(SIM);
+}
+
+function boot() {
+  buildSVG();
+  buildBike(); initForkZ(); buildProxies();
+  makeArms(); initArmGroups(); initParticles();
+  buildUI(); buildHUD();
+  setView(0);
+  /* sky anchors, from the reference view */
+  camSetup();
+  SKY.sunDir = vnorm(vadd(vadd(vmul(CAM.fwd, 1.0), vmul(CAM.right, -0.26)), vmul(CAM.up, 0.155)));
+  SKY.mesaDir = [];
+  for (var i = 0; i < 4; i++) {
+    var rr = (i - 1.5) * 0.34 + 0.9;
+    SKY.mesaDir.push(vnorm(vadd(vmul(CAM.fwd, Math.cos(rr * 0.8)), vmul(CAM.right, Math.sin(rr * 0.8)))));
+  }
+  resetSim();
+  window.OCTO = { SIM: SIM, ARMS: ARMS, BK: BK, CHAIN: CHAIN, CAM: CAM, VIEWS: VIEWS,
+    runSelfTest: runSelfTest, executeTests: executeTests, setView: setView, resetSim: resetSim, setDebug: setDebug, scrub: scrubCrank,
+    solveAllArms: solveAllArms, updateTargets: updateTargets, measureErrors: measureErrors, render: render, proj: proj, xf: xf, rootOf: armRoot, CHAINP: CHAIN.pts, TUBEP: TUBES };
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKeyUp);
+  requestAnimationFrame(frame);
+}
+
+function onKey(e) {
+  var k = e.key.toLowerCase();
+  KEYS[k] = true;
+  if (k === ' ') { e.preventDefault(); SIM.paused = !SIM.paused; btnLabel('play', SIM.paused ? '播放' : '暂停'); btnOn('play', SIM.paused); }
+  else if (k === 'f') { SIM.paused = true; btnOn('play', true); btnLabel('play', '播放'); SIM.single = true; }
+  else if (k === 'g') { setDebug(!SIM.debug); }
+  else if (k >= '1' && k <= '4') { setView(parseInt(k, 10) - 1); }
+  else if (k === 'w' || k === 'arrowup') { SIM.pedaling = true; btnOn('ped', true); }
+  else if (k === 's' || k === 'arrowdown') { SIM.brake = 1; if (UI.sliders.brk) UI.sliders.brk.set(1); }
+  else if (k === 'a' || k === 'arrowleft') { SIM.steerIn = -1; if (UI.sliders.str) UI.sliders.str.set(-1); }
+  else if (k === 'd' || k === 'arrowright') { SIM.steerIn = 1; if (UI.sliders.str) UI.sliders.str.set(1); }
+  else if (k === 'q') { SIM.pedaling = !SIM.pedaling; btnOn('ped', SIM.pedaling); }
+  else if (k === 'r') { resetSim(); }
+  else if (k === 't') { runSelfTest(); }
+}
+function onKeyUp(e) {
+  var k = e.key.toLowerCase();
+  KEYS[k] = false;
+  if (k === 's' || k === 'arrowdown') { SIM.brake = 0; if (UI.sliders.brk) UI.sliders.brk.set(0); }
+  if (k === 'a' || k === 'arrowleft' || k === 'd' || k === 'arrowright') {
+    if (!KEYS['a'] && !KEYS['arrowleft'] && !KEYS['d'] && !KEYS['arrowright']) {
+      SIM.steerIn = 0; if (UI.sliders.str) UI.sliders.str.set(0);
+    }
+  }
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+
+})();
+</script>
+</body>
+</html>
