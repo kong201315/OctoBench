@@ -14,6 +14,17 @@
       "prior_review_notes": "23.6% peak arm stretch reported in prior review."
     },
     {
+      "model": "GPT-6.2 Sol",
+      "id": "gpt-6.2-sol",
+      "status": "pilot_review",
+      "score": 85,
+      "duration_reported": null,
+      "submission": "submissions/gpt-6.2-sol/octopus_on_wheels.html",
+      "sha256": "d7802bf774f71469bece30515fb808f2c7a37425d86d7fc1b0829c2b4d2efcc4",
+      "prior_review_notes": "Responsive mobile layout and coupled freewheel drivetrain. Prior review flagged rendering performance, limited pedal rotation, approximate collision handling and a stress-case stretch exceeding the internal tolerance. See review.md.",
+      "review": "submissions/gpt-6.2-sol/review.md"
+    },
+    {
       "model": "MiniMax M4",
       "id": "minimax-m4",
       "status": "pilot_review",
@@ -52,11 +63,6 @@
       "submission": "submissions/hy4/octopus_on_wheels.html",
       "sha256": "9018ab3cce4f01422992729155cc0701a674c8d0a91b1e6edd63c9960f41970b",
       "prior_review_notes": "Chain geometry, cadence control, braking, telemetry and validation defects."
-    },
-    {
-      "model": "GPT-6.2 Sol",
-      "status": "incomplete",
-      "score": null
     }
   ]
 }

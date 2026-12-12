@@ -44,6 +44,8 @@ OctoBench probes the intersection of spatial reasoning, mathematics, software en
 </tr>
 </table>
 
+**New: GPT-6.2 Sol — Pelagic Cycling Club / Low Tide (85/100\*)** · [Review notes](submissions/gpt-6.2-sol/review.md) · [Live gallery](https://kong201315.github.io/OctoBench/). The original HTML is available; screenshot upload is pending.
+
 The repository includes a bilingual static gallery with interactive previews. To view locally:
 
 ```bash
@@ -61,11 +63,11 @@ Previewing generated code carries risk. The gallery loads screenshots first and 
 | Model | Score / 100* | Original artifact |
 |---|---:|---|
 | GPT-6.3 Astra | 90 | [HTML](submissions/gpt-6.3-astra/octopus_on_wheels.html) |
+| GPT-6.2 Sol | 85 | [HTML](submissions/gpt-6.2-sol/octopus_on_wheels.html) · [Review](submissions/gpt-6.2-sol/review.md) |
 | MiniMax M4 | 79 | [HTML](submissions/minimax-m4/octopus_on_wheels.html) |
 | Gemini Neon | 76 | [HTML](submissions/gemini-neon/octopus_on_wheels.html) |
 | DeepSeek 1017 | 52 | [HTML](submissions/deepseek-1017/octopus_on_wheels.html) |
 | HY4 | 35 | [HTML](submissions/hy4/octopus_on_wheels.html) |
-| GPT-6.2 Sol | — | Unfinished |
 
 \* Historical exploratory review judgments; not computed by the smoke test. See [machine-readable records and artifact hashes](leaderboard/results.json). We retain unfinished and failed cases rather than silently discarding them.
 
@@ -116,7 +118,7 @@ If this experiment makes you curious, consider [starring the repository](https:/
 
 ## Roadmap / 路线图
 
-- [x] Preserve initial challenge, five submissions, screenshots and provisional scores.
+- [x] Preserve initial challenge, six submissions and provisional scores. Archive screenshots where available.
 - [x] Bilingual documentation and static gallery source.
 - [ ] Standardize independent geometry adapters and rejection gates.
 - [ ] Repeat under matched settings; blind visual review and inter-rater agreement.

@@ -1,0 +1,3189 @@
+<!doctype html>
+<!--
+OCTOPUS ON WHEELS · PELAGIC CYCLING CLUB / LOW TIDE
+
+设计
+  潮退后的岬角夜骑。海面版纹、潮汐圆盘、沥青、金色车架、暖朱色皮肤、
+  文字和操作界面皆为原生 SVG。路肩、海浪与小石纹理随同一段行驶里程以不同
+  速率移动。主镜头保留整车和完整腕足轮廓，Camera 切换至高位斜视镜头。
+  两个镜头都投影同一姿态。Exhibition 为展览视图。Mechanics 内可冻结时间、
+  按 1/60 秒单帧前进、切换 0.1× / 0.5× / 1×、检查 0° 至 360° 和切换覆盖层。
+
+八条腕足
+  01 远侧握把，随转向轴转动。02 近侧握把，保持转向握持。
+  03 远侧脚踏，04 近侧脚踏。两侧分配曲柄扭矩，保持回程吸附。
+  05 远侧鞍座支撑，06 近侧鞍座支撑。两条随重心在鞍座周围补偿。
+  07 近侧前刹车拉杆，在制动过程中跟随拉杆摆动。
+  08 后伸平衡腕，按转向、侧倾、制动和重心转移调整回卷与横向伸展。
+
+传动与驱动
+  米、秒、弧度为模拟单位。固定步长 1/120 秒，渲染间隔截断在 80 毫秒。
+  牙盘 Z=42，后飞轮 Z=18。链节节距 p=12.7 mm，有效节圆半径 r=Zp/(2π)。
+  链长 118p=1.4986 m。由两个外公切段和两段节圆弧构成，后叉端点做毫米
+  以下的取整以闭合链路。每个滚子的位置是 chainAt(kp + r₄₂θ)，牙槽相位
+  来自同一弧长。对侧曲柄 θ+π。链速 r₄₂ω，后飞轮角速度 (42/18)ω。
+  棘轮接合时后轮与飞轮同速，惯性滑行时后轮可越过飞轮。脚踏转矩、
+  滚阻、空气阻力、坡度、制动力与惯量共同推进一套状态。
+  单轨转向曲率 tan(δ)/L，前轮增量 ds/cos(δ)，两车轮由各自路程除以轮半径
+  积分转角。倾角以 atan(v²κ/g) 为目标，用阻尼弹簧连续跟随。
+  路面起伏由前后轮在路程上的两处高度采样确定俯仰与身体反馈。
+
+腕足、抓握与遮挡
+  每条腕足由座上同一可形变身体的独立根部连接。空间三段三次样条通过
+  肘部导点、长度搜索和端点切线约束求解。厚度按弧长收尖，并按长度与
+  施力调整。腹面法线用平行运输和连续的分布扭转传播。吸盘沿腹面排布，
+  由局部切平面透视投影，自遮挡时平滑淡出。
+  脚踏随曲柄公转，沿自身横轴连续翻转。解算从脚踏的实际板面取终端接触点，
+  用脚踏面切向约束末端切线，用相反的板面法线约束终端吸盘朝向。
+  软体路由使用分侧导点避开机械。运行时测量轮胎和辐条的圆柱代理、车架
+  胶囊、沿链路实际公切段和齿轮包角的胶囊、以及腕足软包络间隙。
+  根部共享组织的区段不参与腕足相互碰撞计算。画家排序以分段几何深度
+  混排轮圈、传动、车架和腕足，SVG 共享材质裁片保持软体轮廓连续。
+
+实际验证
+  Chromium 156 以断网浏览器上下文解析此单文件原文。1440×900 与 390×844
+  实际运行并截图检查。在 Chromium 中操作暂停、恢复、步进、慢速、任意
+  曲柄角度、两种镜头、代理图层、验证报告、触控尺寸滑杆、制动停车、
+  起步、左右转向和滑行。未测得网络请求或页面错误，未发现非 SVG 绘制节点。
+  内置真实检查 36/36 通过。0.5° 分辨率的 720 个完整周期区间和 24 秒
+  混合状态回放总计解算 1441 个姿态。另比较不规则帧组、长间隔时间截断、
+  首尾连续性和卷入卷出时的链销注册。Mechanics → Run Checks 可复测。
+  最大相位差残差 3.55e-15 rad，牙槽相位残差 2.48e-14 rad，
+  滚动约束残差 1.08e-14 m/步。踏板接触点误差 1.14e-16 m，
+  端部方向和吸盘法向误差均 2.98e-08 rad。这些值是约束内部数值残差。
+  腕足根部最大位移 4.76 mm/33.3 ms，容差 6 mm。
+  腕足长度最大应变 10.92%，容差 14%。
+  轮、车架与链路、腕足包络的最小采样间隙分别为 184.1、99.6、23.6 mm。
+  踏板体代理最大侵入 0.262 mm，位于 1 mm 容差以内。
+  无 GPU 的云端 Chromium 展示模式录得连续 90 帧，平均 53.5 ms/帧
+  （约 18.7 FPS），帧间隔 p95 66.8 ms。几何与腕足求解中位
+  0.40 ms，SVG 更新 JavaScript 中位 7.80 ms，所测不含浏览器绘制成本。
+  云端软件渲染未达到 60 FPS。未进行其它浏览器引擎或数小时耐久测试。
+  云端管理策略禁止 file: 导航。离线测试加载同样的单文件内容并显式关闭网络。
+
+迭代与局限
+  浏览器首轮暴露头顶贴裁切边缘、机械控件需要滚动、右侧三条腕足平行重叠、
+  以及制动释放使根部在 33.3 ms 内移动约 39.8 mm。第二轮调整投影留白、
+  将技术控件置于桌面场景内、把刹车腕改为独立拱形、并给姿态加阻尼。
+  复查将分段轮圈共用同一坐标系光照，缓存滚动胎纹，优化软体间隙计算，
+  检查两侧高位斜视和窄屏排版。以真实浏览器重跑全部检查。
+  链采用连续有效节圆模型，不建模链传动多边形效应或齿的微观弹性。
+  软体采用解剖导向运动与代理几何检查，不是通用网格接触求解器。
+  分段深度排序和接触阴影均为近似。静止姿态由鞍座和支撑腕约束维持。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15252a">
+<title>Octopus on Wheels · Pelagic Cycling Club</title>
+<style>
+  :root { color-scheme: dark; background: #142429; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  #exhibition { width: 100%; height: auto; display: block; margin: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #exhibition { font-family: system-ui, sans-serif; }
+  svg text:not([fill]) { fill: #e9dfc5; }
+  svg .micro { font-family: ui-monospace, "Liberation Mono", monospace; font-size: 11px; letter-spacing: 1.7px; }
+  svg .quiet { fill: #9badab; }
+  svg .paper { fill: #f5e8c8; }
+  svg .accent { fill: #ff987b; }
+  svg .fine-rule { stroke: #627474; stroke-opacity: .48; fill: none; }
+  svg .display { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: -4px; }
+  svg .numeric { font-family: ui-monospace, "Liberation Mono", monospace; font-variant-numeric: tabular-nums; }
+  svg [tabindex] { outline: none; cursor: pointer; }
+  svg [role=slider] { cursor: ew-resize; touch-action: none; }
+  svg .focus-ring { fill: none; stroke: #fff0d0; stroke-width: 1.5; opacity: 0; pointer-events: none; }
+  svg [tabindex]:focus-visible .focus-ring { opacity: 1; }
+  svg .button-label { font-family: ui-monospace, "Liberation Mono", monospace; font-size: 11px; letter-spacing: .7px; }
+  svg .control-button .button-surface { fill: #1d3034; stroke: #69807d; stroke-width: 1; }
+  svg .control-button:hover .button-surface { fill: #2d4548; stroke: #d9c9a9; }
+  svg .control-button[aria-pressed=true] .button-surface { fill: #ed9479; stroke: #ed9479; }
+  svg .control-button[aria-pressed=true] .button-label,
+  svg .control-button[aria-pressed=true] .button-icon { fill: #17282c; stroke: #17282c; }
+  svg .control-button[aria-disabled=true] { opacity: .43; cursor: default; }
+  svg .mobile-only { display: none; }
+  svg[data-mobile=true] .mobile-only { display: inline; }
+  svg[data-mobile=true] .button-label { font-size: 13px; letter-spacing: .2px; }
+  svg[data-mobile=true] .desktop-only { display: none; }
+  svg .technical-only { display: none; }
+  svg[data-mode=lab] .technical-only { display: inline; }
+  svg[data-mode=lab] .art-only { display: none; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" id="exhibition" viewBox="0 0 1440 900" role="group" aria-labelledby="work-title work-description" data-mode="art">
+  <title id="work-title">Octopus on Wheels</title>
+  <desc id="work-description">An eight-armed cyclist on a twilight coast road. Adjust effort, pace, steering and brake, or open the Mechanics view to inspect the drivetrain and the rider’s contacts.</desc>
+  <defs id="art-defs">
+    <linearGradient id="matte" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#1b2e31"/><stop offset="1" stop-color="#101e23"/>
+    </linearGradient>
+    <linearGradient id="console-matte" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#1e3336"/><stop offset="1" stop-color="#17282e"/>
+    </linearGradient>
+    <linearGradient id="legend-scrim">
+      <stop offset="0" stop-color="#111f2a" stop-opacity=".80"/><stop offset="1" stop-color="#111f2a" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="telemetry-scrim" x1="1" x2="0">
+      <stop offset="0" stop-color="#10212a" stop-opacity=".76"/><stop offset="1" stop-color="#10212a" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="scene-window"><rect id="scene-window-rect" x="37" y="119" width="1366" height="617"/></clipPath>
+    <symbol id="club-mark" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="18.5" fill="none" stroke="#ddc393"/>
+      <path d="M8 25c5-7 9-10 13-11 4-1 7 0 11 3M8 30c5-7 9-10 13-11 4-1 7 0 11 3M11 18l4-3M25 9l4 2" fill="none" stroke="#ddc393" stroke-width="1.2"/>
+      <circle cx="31" cy="12" r="2" fill="#f58f73"/>
+    </symbol>
+  </defs>
+  <rect id="page-matte" width="1440" height="1800" fill="url(#matte)"/>
+  <g class="desktop-only">
+    <use href="#club-mark" x="37" y="35" width="41" height="41"/>
+    <text x="92" y="51" class="micro paper" style="font-size:12px;letter-spacing:2.3px">PELAGIC CYCLING CLUB</text>
+    <text x="93" y="69" class="micro quiet" style="font-size:9px;letter-spacing:1.6px">COAST ROAD · NIGHT RIDE</text>
+    <path class="fine-rule" d="M37 97H1403"/>
+    <path d="M674 48h10m-5-5v10m77-5h10m-5-5v10" stroke="#b29b71" stroke-width=".8"/>
+    <text x="720" y="52" text-anchor="middle" class="micro paper" style="font-size:10px;letter-spacing:2px">N° 008</text>
+  </g>
+  <g class="mobile-only">
+    <use href="#club-mark" x="25" y="24" width="43" height="43"/>
+    <text x="80" y="41" class="micro paper" style="font-size:14px;letter-spacing:2px">PELAGIC CYCLING CLUB</text>
+    <text x="80" y="62" class="micro quiet" style="font-size:11px">COAST ROAD · N° 008</text>
+    <path class="fine-rule" d="M25 86H695"/>
+    <g class="art-only">
+      <text x="27" y="155" class="display paper" font-size="64" style="letter-spacing:-3.4px">Octopus <tspan font-style="italic">on wheels</tspan></text>
+      <text x="29" y="186" class="micro quiet" style="font-size:14px">LOW TIDE / A NIGHT RIDE</text>
+    </g>
+    <g class="technical-only">
+      <text x="29" y="153" class="display paper" font-size="55">Mechanics</text>
+      <text x="30" y="186" class="micro quiet" style="font-size:14px">OCTOPUS ON WHEELS</text>
+    </g>
+  </g>
+  <g clip-path="url(#scene-window)">
+    <g id="scene-layout">
+      <g id="scenery-behind"></g>
+      <g id="rider"></g>
+      <g id="scenery-front"></g>
+      <g id="bones" class="technical-only"></g>
+    </g>
+    <g class="desktop-only art-only" id="legend">
+      <path d="M37 120H381L470 727H37Z" fill="url(#legend-scrim)" opacity=".76"/>
+      <text x="76" y="178" class="micro accent">01 / LOW TIDE</text>
+      <path d="M76 194h39" stroke="#df9b7a" stroke-width="1"/>
+      <text x="71" y="287" class="display paper" font-size="78">Octopus</text>
+      <text x="72" y="365" class="display paper" font-size="77" font-style="italic">on wheels</text>
+      <path d="M76 394h254" stroke="#d9bf94" stroke-opacity=".57"/>
+      <text x="76" y="420" class="micro paper" style="font-size:11px;letter-spacing:2px">HEADLAND CIRCUIT</text>
+      <text x="76" y="441" class="micro quiet" style="font-size:10px;letter-spacing:1.4px">TWILIGHT STAGE</text>
+      <text x="76" y="706" class="micro paper" style="font-size:9px;letter-spacing:2px">FIG. 08    /    COAST ROAD</text>
+    </g>
+    <g class="desktop-only art-only" id="readout">
+      <path d="M1064 120H1403V735H1160Z" fill="url(#telemetry-scrim)" opacity=".78"/>
+      <text x="1364" y="177" class="micro accent" text-anchor="end" id="ride-state">ROLLING</text>
+      <path d="M1325 192h39" stroke="#df9b7a" stroke-width="1"/>
+      <text x="1368" y="270" class="numeric paper" font-size="70" letter-spacing="-5" text-anchor="end" id="art-speed">0.0</text>
+      <text x="1364" y="290" class="micro paper" text-anchor="end">KM/H</text>
+      <path d="M1175 315h189" class="fine-rule"/>
+      <text x="1175" y="340" class="micro quiet">CADENCE</text><text x="1364" y="340" class="micro paper" text-anchor="end" id="art-cadence">0 RPM</text>
+      <text x="1175" y="367" class="micro quiet">DISTANCE</text><text x="1364" y="367" class="micro paper" text-anchor="end" id="art-distance">0 M</text>
+      <text x="1364" y="706" class="micro paper" text-anchor="end" id="view-caption">COAST VIEW</text>
+    </g>
+  </g>
+  <rect id="scene-outline" x="37" y="119" width="1366" height="617" rx="2" fill="none" stroke="#aeaa86" stroke-opacity=".59" pointer-events="none"/>
+  <g id="diag-panel" class="technical-only" pointer-events="none"></g>
+  <g class="mobile-only">
+    <path class="fine-rule" d="M25 718H695M25 798H695"/>
+    <text x="29" y="746" class="micro accent" id="mobile-state" style="font-size:12px">ROLLING</text>
+    <text x="29" y="777" class="numeric paper" id="mobile-speed" font-size="25">0.0 KM/H</text>
+    <text x="290" y="746" class="micro quiet" style="font-size:12px">CADENCE</text>
+    <text x="290" y="777" class="numeric paper" id="mobile-cadence" font-size="25">0 RPM</text>
+    <text x="687" y="746" class="micro quiet" text-anchor="end" style="font-size:12px">DISTANCE</text>
+    <text x="687" y="777" class="numeric paper" id="mobile-distance" text-anchor="end" font-size="25">0 M</text>
+  </g>
+  <g id="console"></g>
+  <g id="lab-controls" class="technical-only"></g>
+  <g id="view-controls"></g>
+</svg>
+<script>
+"use strict";
+
+// Drivetrain, steering geometry and a fixed-step longitudinal/lateral integrator.
+const Drive = (() => {
+  const turn = 2 * Math.PI;
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const wrap = (value, period) => ((value % period) + period) % period;
+  const mix = (from, to, blend) => from + (to - from) * blend;
+  const relax = (from, to, dt, time) => mix(from, to, 1 - Math.exp(-dt / time));
+  const wheelRadius = .34;
+  const wheelDiameter = 2 * wheelRadius;
+  const ringTeeth = 42;
+  const cogTeeth = 18;
+  const ratio = ringTeeth / cogTeeth;
+  const chainPitch = .0127;
+  const chainLinks = 118;
+  const ringRadius = ringTeeth * chainPitch / turn;
+  const cogRadius = cogTeeth * chainPitch / turn;
+  const radiusDifference = ringRadius - cogRadius;
+  const chainLength = chainLinks * chainPitch;
+  const chainZ = .075;
+  const crankRadius = .151;
+  const bottom = [0, .43, 0];
+  const front = [.60, wheelRadius, 0];
+  const head = [.40, .83, 0];
+  const saddle = [-.19, .94, 0];
+
+  // The rear dropout takes up the last 0.64 mm, so 118 equal-pitch links
+  // close exactly on the two effective sprocket pitch circles.
+  function loopLength(centerDistance) {
+    const tangent = Math.sqrt(centerDistance * centerDistance - radiusDifference * radiusDifference);
+    return 2 * tangent + Math.PI * (ringRadius + cogRadius) + 2 * radiusDifference * Math.asin(radiusDifference / centerDistance);
+  }
+  let lower = .54;
+  let upper = .58;
+  for (let iteration = 0; iteration < 42; iteration++) {
+    const guess = (lower + upper) / 2;
+    if (loopLength(guess) < chainLength) lower = guess;
+    else upper = guess;
+  }
+  const centerDistance = (lower + upper) / 2;
+  const rear = [-Math.sqrt(centerDistance * centerDistance - (bottom[1] - front[1]) ** 2), wheelRadius, 0];
+  const wheelbase = front[0] - rear[0];
+  const tangentLength = Math.sqrt(centerDistance ** 2 - radiusDifference ** 2);
+  const sprocketAxis = Math.atan2(bottom[1] - rear[1], bottom[0] - rear[0]);
+  const tangentAngle = Math.acos(-radiusDifference / centerDistance);
+  const topAngle = sprocketAxis + tangentAngle;
+  const bottomAngle = sprocketAxis - tangentAngle;
+  const ringArc = ringRadius * 2 * tangentAngle;
+  // Pocket phase matches each live roller on its wrapped section. Tooth
+  // centers sit half a tooth further along the sprocket profile.
+  const ringPocketPhase = topAngle + tangentLength / ringRadius;
+  const cogPocketPhase = bottomAngle + (2 * tangentLength + ringArc) / cogRadius;
+  function circle(center, radius, angle) {
+    return [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle), chainZ];
+  }
+  const rearTop = circle(rear, cogRadius, topAngle);
+  const rearBottom = circle(rear, cogRadius, bottomAngle);
+  const ringTop = circle(bottom, ringRadius, topAngle);
+  const ringBottom = circle(bottom, ringRadius, bottomAngle);
+  function chainAt(pathDistance) {
+    let distance = wrap(pathDistance, chainLength);
+    if (distance < tangentLength) {
+      const fraction = distance / tangentLength;
+      return [mix(rearTop[0], ringTop[0], fraction), mix(rearTop[1], ringTop[1], fraction), chainZ];
+    }
+    distance -= tangentLength;
+    if (distance < ringArc) return circle(bottom, ringRadius, topAngle - distance / ringRadius);
+    distance -= ringArc;
+    if (distance < tangentLength) {
+      const fraction = distance / tangentLength;
+      return [mix(ringBottom[0], rearBottom[0], fraction), mix(ringBottom[1], rearBottom[1], fraction), chainZ];
+    }
+    return circle(rear, cogRadius, bottomAngle - (distance - tangentLength) / cogRadius);
+  }
+
+  const constants = Object.freeze({rear, front, bottom, saddle, head, wheelRadius, wheelDiameter, wheelbase,
+    crankRadius, ringTeeth, cogTeeth, ringRadius, cogRadius, ratio, chainPitch, chainLength, chainLinks,
+    chainZ, tangentLength, ringArc, topAngle, bottomAngle, ringPocketPhase, cogPocketPhase,
+    maxSpeed: 12.8, gravity: 9.81});
+  const defaultControls = Object.freeze({pedal: .64, speed: .69, steer: 0, brake: 0});
+  const pedalHalfThickness = .013;
+  const pedalHalfLength = .055;
+  const pedalHalfWidth = .068;
+  const pedalOffset = .245;
+  const supportMounts = [[-.275, .923, -.19], [-.155, .923, .19]];
+  const rackMounts = [[-.50, .803, -.24], [-.47, .803, .24]];
+  const barLocal = [[.493, 1.04, -.264], [.493, 1.04, .264]];
+  const brakeLocal = [[.583, 1.007, -.261], [.583, 1.007, .261]];
+  const brakeHinges = [[.517, 1.033, -.190], [.517, 1.033, .190]];
+
+  const steerLength = Math.hypot(head[0] - front[0], head[1] - front[1]);
+  const axisX = (head[0] - front[0]) / steerLength;
+  const axisY = (head[1] - front[1]) / steerLength;
+  const steerAxis = [axisX, axisY, 0];
+  const forkCrown = [front[0] + axisX * .365, front[1] + axisY * .365, 0];
+
+  // The road is sampled along the rear-wheel route. Compact ripple patches
+  // represent cut-stone joints while the longer wave gives both wheels a grade.
+  function roadHeight(distance) {
+    const ripples = Math.sin(distance * .63 - 1.25);
+    const roughness = .32 + .68 * (.5 + .5 * ripples) ** 3;
+    return .021 * (1 - Math.cos(distance * .97)) + .011 * Math.sin(distance * .41) ** 3
+      + roughness * (.0085 * (1 - Math.cos(distance * 11.8)) + .003 * (1 - Math.cos(distance * 19.1)));
+  }
+
+  function setCrank(s, angle) {
+    s.crank = angle;
+    s.chainTravel = angle * ringRadius;
+    s.cogAngle = s.chainTravel / cogRadius;
+    return s;
+  }
+
+  function seek(s, angle) {
+    const displacement = wrap(angle - s.crank + Math.PI, turn) - Math.PI;
+    return setCrank(s, s.crank + displacement);
+  }
+
+  function create(options = {}) {
+    const speed = options.moving ? (options.initialSpeed ?? 5.15) : 0;
+    const crankOmega = speed / (wheelRadius * ratio);
+    const s = {
+      t: 0, speed, accel: 0, weightShift: 0, distance: 0, frontTravel: 0, x: 0, z: 0, yaw: 0,
+      steer: 0, steerTarget: 0, roll: 0, rollVelocity: 0, pitch: 0, brakePosture: 0,
+      terrain: (roadHeight(0) + roadHeight(wheelbase)) / 2, terrainRough: 0, bob: 0, bobVelocity: 0,
+      crank: 0, crankOmega, cadence: crankOmega * 60 / turn, cadenceTarget: 0,
+      rearAngle: 0, frontAngle: 0, rearOmega: speed / wheelRadius, frontOmega: speed / wheelRadius,
+      chainTravel: 0, chainSpeed: crankOmega * ringRadius, cogAngle: 0, cogOmega: crankOmega * ratio,
+      driveEngaged: speed > 0, driveTorque: 0, drivePower: 0, force: 0,
+      curvature: 0, turnRadius: Infinity, headingDelta: 0, brake: 0, peak: speed, grade: 0,
+      pedalIntent: speed > 0 ? defaultControls.pedal : 0
+    };
+    return setCrank(s, options.crank ?? -.72);
+  }
+
+  function step(s, controls, dt) {
+    if (!(dt > 0)) return s;
+    const pedalTarget = clamp(controls.pedal ?? 0, 0, 1);
+    const paceLimit = clamp(controls.speed ?? 1, 0, 1) * constants.maxSpeed;
+    const brakeTarget = clamp(controls.brake ?? 0, 0, 1);
+    s.brake = relax(s.brake, brakeTarget, dt, .095);
+    s.brakePosture = relax(s.brakePosture, s.brake, dt, .34);
+    s.pedalIntent = relax(s.pedalIntent, pedalTarget, dt, .12);
+    s.steerTarget = clamp(controls.steer ?? 0, -1, 1) * .39 / (1 + .023 * s.speed ** 2);
+    const oldSteer = s.steer;
+    s.steer = relax(s.steer, s.steerTarget, dt, .18);
+    const middleSteer = (oldSteer + s.steer) / 2;
+
+    // The rider is a torque source with a cadence ceiling (the pace control).
+    // Road forces act on the rear wheel independently until the ratchet catches.
+    const inertiaCrank = .49;
+    const mass = 33;
+    const inertiaWheel = mass * wheelRadius ** 2;
+    const cadenceMax = paceLimit / (wheelRadius * ratio);
+    const unloadedGoal = Math.min(15.55 * s.pedalIntent, cadenceMax) * (1 - .94 * s.brake);
+    s.cadenceTarget = unloadedGoal * 60 / turn;
+    const torqueRipple = .73 + .27 * Math.abs(Math.cos(s.crank));
+    const motorTorque = 48 * s.pedalIntent * torqueRipple * (1 - .85 * s.brake)
+      * clamp((unloadedGoal - s.crankOmega) / 2.2, 0, 1);
+    const legResistance = (s.pedalIntent < .035 ? 3.9 : 1.22) * s.crankOmega + .14;
+    const crankTrial = Math.max(0, s.crankOmega + (motorTorque - legResistance) / inertiaCrank * dt);
+    const axleGrade = (roadHeight(s.distance + wheelbase) - roadHeight(s.distance)) / wheelbase;
+    const rolling = 3.0 + .30 * s.speed;
+    const drag = .25 * s.speed ** 2;
+    const brakeForce = mass * 5.3 * s.brake;
+    const roadForce = -rolling - drag - brakeForce - mass * constants.gravity * axleGrade;
+    const wheelTrial = s.speed / wheelRadius + roadForce / mass / wheelRadius * dt;
+    const oldSpeed = s.speed;
+    const oldCrankOmega = s.crankOmega;
+    const oldDrive = s.driveEngaged;
+    let wheelOmega = Math.max(0, wheelTrial);
+    let crankOmega = crankTrial;
+    s.driveEngaged = false;
+    if (crankTrial > 0 && crankTrial * ratio >= wheelOmega) {
+      const common = (inertiaCrank * crankTrial + inertiaWheel * ratio * wheelTrial)
+        / (inertiaCrank + inertiaWheel * ratio ** 2);
+      crankOmega = Math.max(0, common);
+      wheelOmega = crankOmega * ratio;
+      s.driveEngaged = common > 0;
+    }
+    s.speed = wheelOmega * wheelRadius;
+    s.accel = (s.speed - oldSpeed) / dt;
+    // The seated rider redistributes its mass through a damped load transfer.
+    // Direct acceleration changes discontinuously when the ratchet catches.
+    s.weightShift = relax(s.weightShift, s.accel, dt, .19);
+    const rearMove = .5 * (oldSpeed + s.speed) * dt;
+    const frontMove = rearMove / Math.cos(middleSteer);
+    const crankMove = s.driveEngaged && oldDrive ? rearMove / (wheelRadius * ratio) : .5 * (oldCrankOmega + crankOmega) * dt;
+    s.crankOmega = crankOmega;
+    s.rearOmega = wheelOmega;
+    s.frontOmega = wheelOmega / Math.cos(s.steer);
+    s.cadence = crankOmega * 60 / turn;
+    s.chainSpeed = crankOmega * ringRadius;
+    s.cogOmega = s.chainSpeed / cogRadius;
+    setCrank(s, s.crank + crankMove);
+    s.rearAngle += rearMove / wheelRadius;
+    s.frontAngle += frontMove / wheelRadius;
+    s.distance += rearMove;
+    s.frontTravel += frontMove;
+    s.curvature = Math.tan(s.steer) / wheelbase;
+    s.turnRadius = Math.abs(s.curvature) > 1e-9 ? 1 / s.curvature : Infinity;
+    s.headingDelta = rearMove * Math.tan(middleSteer) / wheelbase;
+    const halfHeading = s.headingDelta / 2;
+    const arcFactor = Math.abs(halfHeading) < 1e-7 ? 1 : Math.sin(halfHeading) / halfHeading;
+    s.x += rearMove * arcFactor * Math.cos(s.yaw + halfHeading);
+    s.z += rearMove * arcFactor * Math.sin(s.yaw + halfHeading);
+    s.yaw += s.headingDelta;
+
+    // Lean follows centripetal equilibrium through a damped angular spring.
+    // A parked or slow bike settles upright quickly.
+    const leanTarget = Math.atan(s.speed ** 2 * s.curvature / constants.gravity);
+    const safeTarget = clamp(leanTarget, -.54, .54);
+    s.rollVelocity += ((safeTarget - s.roll) * 30 - s.rollVelocity * 9.3) * dt;
+    s.roll += s.rollVelocity * dt;
+    const rearY = roadHeight(s.distance);
+    const frontY = roadHeight(s.distance + wheelbase);
+    const roadPitch = Math.atan2(frontY - rearY, wheelbase);
+    const oldTerrain = s.terrain;
+    s.terrain = (rearY + frontY) / 2;
+    s.grade = roadPitch;
+    s.pitch = relax(s.pitch, roadPitch, dt, .042);
+    const motionBump = clamp((s.terrain - oldTerrain) / dt, -.26, .26);
+    const cadenceBob = Math.cos(2 * s.crank + .4) * Math.min(motorTorque / 48, .8) * .035;
+    const suspensionForce = motionBump * .94 + cadenceBob - .47 * s.accel;
+    s.bobVelocity += (suspensionForce - s.bob * 33 - s.bobVelocity * 8.6) * dt;
+    s.bob += s.bobVelocity * dt;
+    s.terrainRough = relax(s.terrainRough, motionBump, dt, .091);
+    s.driveTorque = motorTorque;
+    s.drivePower = s.driveEngaged ? motorTorque * crankOmega : 0;
+    s.force = motorTorque / crankRadius;
+    s.peak = Math.max(s.peak, s.speed);
+    s.t += dt;
+    return s;
+  }
+
+  function geometry(s) {
+    // Steer rotates fork, bars and levers as one assembly around the raked
+    // shaft. Inverse tangent gives the horizontal bearing of the wheel plane.
+    const shaftAngle = -Math.atan(Math.tan(s.steer) / axisY);
+    const sine = Math.sin(shaftAngle);
+    const cosine = Math.cos(shaftAngle);
+    function rotate([x, y, z]) {
+      const along = (x * axisX + y * axisY) * (1 - cosine);
+      return [x * cosine + z * axisY * sine + axisX * along,
+        y * cosine - z * axisX * sine + axisY * along, z * cosine + (axisX * y - axisY * x) * sine];
+    }
+    function steerPoint([x, y, z]) {
+      const point = rotate([x - front[0], y - front[1], z]);
+      return [front[0] + point[0], front[1] + point[1], point[2]];
+    }
+    function pedal(sign) {
+      const angle = sign > 0 ? s.crank : s.crank + Math.PI;
+      const ca = Math.cos(angle);
+      const sa = Math.sin(angle);
+      const x = bottom[0] + ca * crankRadius;
+      const y = bottom[1] - sa * crankRadius;
+      const center = [x, y, sign * pedalOffset];
+      const axle = [x, y, sign * .11];
+      const recovery = Math.max(0, -sa) ** 4;
+      const flip = .47 * Math.sin(angle + .56) - (1.34 + .14 * s.brake) * recovery
+        + .13 * s.terrainRough + .07 * s.pedalIntent * ca;
+      const fcos = Math.cos(flip);
+      const fsin = Math.sin(flip);
+      const forward = [fcos, fsin, 0];
+      const normal = [-fsin, fcos, 0];
+      const lateral = [0, 0, 1];
+      const suction = [fsin, -fcos, 0];
+      const contact = [x + pedalHalfThickness * normal[0], y + pedalHalfThickness * normal[1],
+        center[2] + sign * .018];
+      // The opposed pedals share the commanded torque exactly. The pushing
+      // arm takes the larger share while the recovery arm maintains traction.
+      const force = s.force * (.5 + .42 * ca);
+      const forceDir = [-sa, -ca, 0];
+      return {angle, center, axle, forward, normal, lateral, suction, contact, flip, force, forceDir,
+        halfWidth: pedalHalfWidth, halfLength: pedalHalfLength, halfThickness: pedalHalfThickness};
+    }
+    function squeezeLever([x, y, z], index) {
+      const hinge = brakeHinges[index];
+      const pull = s.brake * (index === 0 ? .21 : -.32);
+      const leverX = x - hinge[0];
+      const leverZ = z - hinge[2];
+      return steerPoint([hinge[0] + leverX * Math.cos(pull) + leverZ * Math.sin(pull),
+        y + .011 * s.brake, hinge[2] - leverX * Math.sin(pull) + leverZ * Math.cos(pull)]);
+    }
+    return {rear, front, bottom, saddle, head, steerAxis, steerPoint, forkCrown,
+      frontUp: rotate([0, 1, 0]), frontForward: rotate([1, 0, 0]), frontLateral: rotate([0, 0, 1]),
+      bars: barLocal.map(steerPoint), brakes: brakeLocal.map(squeezeLever), brakeHinges: brakeHinges.map(steerPoint),
+      pedals: [pedal(-1), pedal(1)], supports: supportMounts, rack: rackMounts};
+  }
+
+  return {constants, defaultControls, create, step, geometry, setCrank, seek, chainAt, roadHeight};
+})();
+
+
+const Arms = (() => {
+  const samples = 8
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
+  const mix = (a, b, t) => a + (b - a) * t
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  const scale = (v, k) => [v[0] * k, v[1] * k, v[2] * k]
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const magnitude = v => Math.hypot(v[0], v[1], v[2])
+  const unit = v => scale(v, 1 / (magnitude(v) || 1))
+  const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+  const reject = (v, n) => sub(v, scale(n, dot(v, n)))
+  const aimError = (a, b) => Math.atan2(magnitude(cross(a, b)), dot(a, b))
+
+  // The first point is an anatomical socket, fixed in body coordinates.
+  // Lateral lanes hold the pedal arms outside the rotating tire and drivetrain.
+  const specs = [
+    {id: 1, role: 'Far steering grip', socket: [.140, .160, -.102], base: .058, tip: .018, rest: .665, roll: -.55},
+    {id: 2, role: 'Near steering grip', socket: [.159, .148, .112], base: .056, tip: .017, rest: .670, roll: .74},
+    {id: 3, role: 'Far pedal drive', socket: [.017, .083, -.136], base: .068, tip: .019, rest: .875, roll: -1.13},
+    {id: 4, role: 'Near pedal drive', socket: [.036, .082, .138], base: .070, tip: .019, rest: .901, roll: 1.02},
+    {id: 5, role: 'Far saddle brace', socket: [-.108, .131, -.096], base: .063, tip: .016, rest: .503, roll: -.72},
+    {id: 6, role: 'Near saddle brace', socket: [-.105, .095, .117], base: .066, tip: .018, rest: .466, roll: 1.10},
+    {id: 7, role: 'Front brake lever', socket: [.132, .229, .095], base: .054, tip: .015, rest: .769, roll: .72},
+    {id: 8, role: 'Balance outrigger', socket: [-.149, .224, .008], base: .069, tip: .011, rest: .947, roll: .83},
+  ]
+
+  function bodyPose(s, g) {
+    const breath = Math.sin(s.t * 2.05)
+    const transfer = Math.tanh((s.weightShift ?? s.accel) * .34)
+    const pressure = s.brakePosture || 0
+    const lean = s.roll || 0
+    const offset = .017 * transfer + .023 * pressure
+    const thrust = clamp((g.pedals[0].force + g.pedals[1].force) / 260, 0, 1)
+    const base = add(g.saddle, [offset, .016, -.014 * lean])
+    const stretch = 1 + .030 * breath - .045 * pressure + (.009 + .012 * thrust) * Math.sin(s.crank * 2) + (s.bob ?? 0) * .16
+    const tilt = -.10 * transfer - .072 * pressure + .021 * Math.sin(s.crank * 2 + .35)
+    const c = Math.cos(tilt)
+    const k = Math.sin(tilt)
+    const toBody = p => add(base, [p[0] * c - p[1] * stretch * k, p[0] * k + p[1] * stretch * c, p[2]])
+    const blinkPhase = (s.t + .8) % 4.9
+    const blink = 1 - .97 * Math.exp(-((blinkPhase - 3.73) ** 2) / .0034)
+    const balance = clamp(-2.1 * lean - .84 * (s.steer || 0), -1, 1)
+    return {
+      base, center: toBody([-.014, .327, 0]), com: toBody([-.013, .210, .034 * balance]),
+      tilt, stretch, blink, thrust, gaze: clamp(.24 + .42 * (s.steer || 0) + .12 * transfer, -.32, .62),
+      balance, transfer, toBody,
+    }
+  }
+
+  function hardContact(surface, normal, forward, spec) {
+    const belly = scale(unit(normal), -1)
+    return {tip: sub(surface, scale(belly, spec.tip)), target: surface, belly, direction: unit(reject(forward, belly))}
+  }
+
+  function plan(spec, root, s, g, body) {
+    const pulse = .013 * Math.sin(s.t * 2 + spec.id * .85) + .004 * Math.sin(2 * s.crank + spec.id)
+    const braking = s.brake || 0
+    if (spec.id === 3 || spec.id === 4) {
+      const far = spec.id === 3
+      const side = far ? -1 : 1
+      const pedal = g.pedals[far ? 0 : 1]
+      const grip = hardContact(pedal.contact, pedal.normal, pedal.forward, spec)
+      const elevation = clamp((pedal.center[1] - .25) / .36, 0, 1)
+      const kneeX = mix(root[0], pedal.center[0], .43) + (far ? -.095 : .069) + pulse
+      const effort = clamp(pedal.force / 215, 0, 1)
+      const kneeY = mix(root[1], pedal.center[1], .39) - .018 * effort
+      return {
+        ...grip,
+        reach: mix(.086, .108, elevation), effort,
+        min: -.095, max: .265,
+        guide(flex) {
+          return [
+            [kneeX + flex * (far ? -.78 : .92), kneeY - flex * .12, side * (.275 + flex * .72)],
+            add(grip.tip, add(scale(pedal.forward, -.089 - flex * .08),
+              add(scale(pedal.normal, .023 + .011 * elevation), [0, .024, side * (.062 + flex * .21)]))),
+          ]
+        },
+      }
+    }
+    if (spec.id === 1 || spec.id === 2 || spec.id === 7) {
+      const far = spec.id === 1
+      const lever = spec.id === 7
+      const anchor = lever ? g.brakes[1] : g.bars[far ? 0 : 1]
+      const surface = add(anchor, scale(g.frontUp, lever ? .009 : .016))
+      const grip = hardContact(surface, g.frontUp, add(g.frontForward, scale(g.frontLateral, lever ? -.35 : far ? .23 : -.31)), spec)
+      return {
+        ...grip, reach: .122, min: -.08, max: .235,
+        guide(flex) {
+          if (lever) {
+            return [
+              [.211, 1.330 + pulse + flex * .72, .184 + flex * .48],
+              [anchor[0] - .056, anchor[1] + .151 + flex * .18 - braking * .031, anchor[2] + .094 + flex * .28],
+            ]
+          }
+          const side = far ? -1 : 1
+          return [
+            [far ? .129 : .201, (far ? 1.102 : 1.066) + pulse + flex * (far ? .48 : -.13), side * (.249 + flex * (far ? .72 : .28))],
+            [anchor[0] - .147, anchor[1] + (far ? .059 : -.028) + pulse, anchor[2] + side * (.034 + flex * (far ? .64 : .20))],
+          ]
+        },
+      }
+    }
+    if (spec.id === 5 || spec.id === 6) {
+      const far = spec.id === 5
+      const side = far ? -1 : 1
+      const anchor = g.supports[far ? 0 : 1]
+      const grip = hardContact(add(anchor, [0, .012, 0]), [0, 1, 0], [.81, 0, -side * .59], spec)
+      return {
+        ...grip, reach: .091, min: -.035, max: .208,
+        guide(flex) {
+          const compensation = .028 * body.transfer + body.balance * side * .035
+          return [
+            [far ? -.389 - flex * .57 : -.296 - flex * .35, (far ? 1.077 : 1.008) + pulse,
+              side * ((far ? .219 : .235) + flex * .78 + compensation)],
+            [anchor[0] - (far ? .143 : .127) - flex * .26, anchor[1] - (far ? .029 : .070),
+              anchor[2] + side * ((far ? .052 : .078) + flex * .45)],
+          ]
+        },
+      }
+    }
+    const balance = body.balance
+    const curl = .06 * Math.sin(s.t * 3.1 - s.speed * .17) + .09 * body.transfer
+    const tip = [-.947 - braking * .018 + .025 * body.transfer, 1.255 + curl + .063 * Math.abs(balance), -.036 + balance * .34]
+    const direction = unit([-.36 + curl, .90, .16 * balance])
+    return {
+      tip, target: tip, direction, belly: unit(reject([0, -.40, 1], direction)),
+      reach: .105, min: -.06, max: .25, isFree: true,
+      guide(flex) {
+        return [
+          [-.498, 1.028 + pulse - flex * .83, -.024 + balance * .12],
+          [-.872 + curl * .26, 1.037 - flex * .47, -.105 + balance * .28],
+        ]
+      },
+    }
+  }
+
+  function spline(root, guide, tip, direction, reach) {
+    const nodes = [root, guide[0], guide[1], tip]
+    const edges = nodes.slice(1).map((p, i) => sub(p, nodes[i]))
+    const lengths = edges.map(magnitude)
+    const axes = edges.map(unit)
+    const tangents = [
+      scale(axes[0], lengths[0] * .92),
+      scale(unit(add(axes[0], axes[1])), Math.min(lengths[0], lengths[1]) * 1.03),
+      scale(unit(add(axes[1], axes[2])), Math.min(lengths[1], lengths[2]) * .92),
+      scale(direction, clamp(reach, .037, Math.max(.038, lengths[2] * .87))),
+    ]
+    return nodes.slice(0, -1).map((origin, i) => {
+      const d = edges[i]
+      const a = sub(add(tangents[i], tangents[i + 1]), scale(d, 2))
+      const b = sub(scale(d, 3), add(scale(tangents[i], 2), tangents[i + 1]))
+      return {a, b, c: tangents[i], d: origin}
+    })
+  }
+
+  function evaluate(seg, t) {
+    const {a, b, c, d} = seg
+    return [
+      ((a[0] * t + b[0]) * t + c[0]) * t + d[0],
+      ((a[1] * t + b[1]) * t + c[1]) * t + d[1],
+      ((a[2] * t + b[2]) * t + c[2]) * t + d[2],
+    ]
+  }
+
+  function derivative(seg, t) {
+    const {a, b, c} = seg
+    return [(3 * a[0] * t + 2 * b[0]) * t + c[0], (3 * a[1] * t + 2 * b[1]) * t + c[1], (3 * a[2] * t + 2 * b[2]) * t + c[2]]
+  }
+
+  function measure(segments, divisions) {
+    let length = 0
+    for (const segment of segments) {
+      let before = segment.d
+      for (let i = 1; i <= divisions; i++) {
+        const point = evaluate(segment, i / divisions)
+        length += distance(point, before)
+        before = point
+      }
+    }
+    return length
+  }
+
+  function solveSpline(root, routing, restLength) {
+    const build = flex => spline(root, routing.guide(flex), routing.tip, routing.direction, routing.reach)
+    let floor = routing.min
+    let ceiling = routing.max
+    let candidate = build(floor)
+    // In a taut pose the arm can stretch slightly; a bent pose stores slack in the outboard elbow.
+    if (measure(candidate, 5) >= restLength) return candidate
+    for (let i = 0; i < 10; i++) {
+      const amount = (floor + ceiling) * .5
+      candidate = build(amount)
+      if (measure(candidate, 5) > restLength) ceiling = amount
+      else floor = amount
+    }
+    return candidate
+  }
+
+  function solveArm(spec, s, g, body) {
+    const root = body.toBody(spec.socket)
+    const routing = plan(spec, root, s, g, body)
+    const lengthDemand = routing.isFree ? spec.rest * (1 + .034 * body.transfer - .019 * (s.brake || 0)) : spec.rest
+    const segments = solveSpline(root, routing, lengthDemand)
+    const points = []
+    const tangents = []
+    const traveled = []
+    let length = 0
+    let curvature = 0
+    for (const [segmentIndex, segment] of segments.entries()) {
+      for (let i = segmentIndex ? 1 : 0; i <= samples; i++) {
+        const t = i / samples
+        const point = evaluate(segment, t)
+        const before = points.at(-1)
+        const tangent = unit(derivative(segment, t))
+        if (before) {
+          const delta = distance(point, before)
+          length += delta
+          curvature = Math.max(curvature, aimError(tangents.at(-1), tangent) / Math.max(delta, .003))
+        }
+        points.push(point)
+        tangents.push(tangent)
+        traveled.push(length)
+      }
+    }
+    const end = points.length - 1
+    const volume = clamp(Math.sqrt(spec.rest / Math.max(length, .01)), .90, 1.09)
+    const radii = traveled.map(d => {
+      const u = d / length
+      const taper = (1 - u) ** 1.12
+      const wave = Math.sin(2 * s.crank - 5.4 * u + (spec.id % 2) * Math.PI)
+      const muscle = 1 + Math.sin(Math.PI * u) * (.047 * wave + .12 * (routing.effort ?? 0))
+      return spec.tip + (spec.base - spec.tip) * taper * volume * muscle
+    })
+    const normals = Array(points.length)
+    let carried = routing.belly
+    normals[end] = carried
+    for (let i = end - 1; i >= 0; i--) {
+      const a = tangents[i + 1]
+      const b = tangents[i]
+      const blend = 1 + dot(a, b)
+      // Bishop-frame transport, with a distributed muscle twist that vanishes at the grip.
+      carried = blend > .05 ? unit(sub(carried, scale(add(a, b), dot(carried, b) / blend))) : unit(reject(carried, b))
+      const u = traveled[i] / length
+      const twist = (spec.roll + .27 * Math.sin(s.t * 1.72 - 3.6 * u + spec.id * .48)) * (1 - u) ** 1.18
+      normals[i] = add(scale(carried, Math.cos(twist)), scale(cross(b, carried), Math.sin(twist)))
+    }
+    const actual = routing.isFree ? points[end] : add(points[end], scale(normals[end], radii[end]))
+    return {
+      id: spec.id, role: spec.role, isFree: !!routing.isFree, points, tangents, radii, normals,
+      root, target: routing.target, actual, direction: tangents[end], targetDirection: routing.direction,
+      metrics: {
+        length, restLength: spec.rest, stretch: length / spec.rest - 1, curvature,
+        positionError: distance(actual, routing.target), directionError: aimError(tangents[end], routing.direction),
+        clearance: Infinity, wheelClearance: Infinity,
+      },
+    }
+  }
+
+  function capsuleGap(p, r, tube) {
+    const x = p[0] - tube.a[0], y = p[1] - tube.a[1], z = p[2] - tube.a[2]
+    const [ax, ay, az] = tube.axis
+    const along = clamp((x * ax + y * ay + z * az) * tube.inverseLengthSq, 0, 1)
+    const dx = x - along * ax, dy = y - along * ay, dz = z - along * az
+    return Math.sqrt(dx * dx + dy * dy + dz * dz) - r - tube.radius
+  }
+
+  const chainTubes = (() => {
+    const {tangentLength, ringArc, chainLength} = Drive.constants
+    const startReturn = tangentLength + ringArc
+    const finishReturn = startReturn + tangentLength
+    const splits = [0, tangentLength]
+    for (let i = 1; i <= 8; i++) splits.push(tangentLength + ringArc * i / 8)
+    splits.push(finishReturn)
+    for (let i = 1; i <= 6; i++) splits.push(finishReturn + (chainLength - finishReturn) * i / 6)
+    return splits.slice(1).map((length, i) => ({
+      label: 'Chain and sprocket wrap',
+      a: Drive.chainAt(splits[i]), b: Drive.chainAt(length), radius: .011,
+    }))
+  })()
+
+  function makeProxies(g) {
+    const {wheelRadius} = Drive.constants
+    const wheels = [
+      {label: 'Rear wheel + spokes', center: g.rear, forward: [1, 0, 0], up: [0, 1, 0], lateral: [0, 0, 1], radius: wheelRadius, halfWidth: .032},
+      {label: 'Front wheel + spokes', center: g.front, forward: g.frontForward, up: g.frontUp, lateral: g.frontLateral, radius: wheelRadius, halfWidth: .032},
+    ]
+    const saddleTube = add(g.saddle, [.012, -.043, 0])
+    const tubes = [
+      {label: 'Seat tube', a: g.bottom, b: saddleTube, radius: .022},
+      {label: 'Top tube', a: add(saddleTube, [.035, -.055, 0]), b: g.head, radius: .023},
+      {label: 'Down tube', a: g.bottom, b: add(g.head, [-.012, -.093, 0]), radius: .029},
+      {label: 'Front fork', a: g.front, b: add(g.head, [0, -.067, 0]), radius: .031},
+      ...chainTubes,
+    ]
+    for (const tube of tubes) {
+      tube.axis = sub(tube.b, tube.a)
+      tube.inverseLengthSq = 1 / dot(tube.axis, tube.axis)
+    }
+    return {wheels, tubes}
+  }
+
+  function inspect(arms, proxies) {
+    let wheelClearance = Infinity
+    let frameClearance = Infinity
+    let pairClearance = Infinity
+    let wheelContacts = 0
+    let frameContacts = 0
+    const pairs = []
+    for (const arm of arms) {
+      let leastWheel = Infinity
+      let leastTube = Infinity
+      for (let i = 3; i < arm.points.length; i += 1) {
+        const p = arm.points[i]
+        const radius = arm.radii[i]
+        for (const wheel of proxies.wheels) {
+          const relative = sub(p, wheel.center)
+          const radial = Math.hypot(dot(relative, wheel.forward), dot(relative, wheel.up)) - wheel.radius
+          const lateral = Math.abs(dot(relative, wheel.lateral)) - wheel.halfWidth
+          const clearance = Math.max(radial, lateral) - radius
+          leastWheel = Math.min(leastWheel, clearance)
+        }
+        for (const tube of proxies.tubes) leastTube = Math.min(leastTube, capsuleGap(p, radius, tube))
+      }
+      arm.metrics.clearance = Math.min(leastWheel, leastTube)
+      arm.metrics.wheelClearance = leastWheel
+      arm.metrics.frameClearance = leastTube
+      wheelClearance = Math.min(wheelClearance, leastWheel)
+      frameClearance = Math.min(frameClearance, leastTube)
+      wheelContacts += Number(leastWheel < 0)
+      frameContacts += Number(leastTube < 0)
+    }
+    // Adjacent sockets share living mantle tissue. Their soft envelopes are
+    // tallied only after both arms have emerged, and distinct grips remain unexempted.
+    for (let a = 0; a < arms.length; a++) {
+      const first = arms[a]
+      for (let b = a + 1; b < arms.length; b++) {
+        const second = arms[b]
+        let clearance = Infinity
+        for (let i = 6; i < first.points.length; i++) {
+          const p = first.points[i]
+          for (let j = 6; j < second.points.length; j++) {
+            const q = second.points[j]
+            const combined = .94 * (first.radii[i] + second.radii[j])
+            const reach = combined + clearance
+            const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2]
+            const squared = dx * dx + dy * dy + dz * dz
+            if (reach > 0 && squared < reach * reach) clearance = Math.sqrt(squared) - combined
+          }
+        }
+        if (clearance < 0) pairs.push([first.id, second.id, clearance])
+        pairClearance = Math.min(pairClearance, clearance)
+      }
+    }
+    return {wheelClearance, frameClearance, pairClearance, wheelContacts, frameContacts, pairs}
+  }
+
+  function solve(s, g) {
+    const body = bodyPose(s, g)
+    const arms = specs.map(spec => solveArm(spec, s, g, body))
+    const proxies = makeProxies(g)
+    const metrics = inspect(arms, proxies)
+    return {arms, body, proxies, metrics}
+  }
+
+  return {solve, roles: specs.map(({id, role}) => ({id, role}))}
+})()
+
+
+const Scenery = (() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const bounds = {x: 37, y: 119, width: 1366, height: 617};
+  const modulo = (value, period) => ((value % period) + period) % period;
+  const svg = (parent, tag, attrs = {}) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    parent.appendChild(node);
+    return node;
+  };
+  const path = (parent, d, attrs) => svg(parent, 'path', {d, ...attrs});
+  const fixed = point => point.x.toFixed(1) + ' ' + point.y.toFixed(1);
+
+  function randomGenerator(seed) {
+    return () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+  }
+
+  function paint(defs, id, stops, attrs = {}) {
+    const gradient = svg(defs, 'linearGradient', {id, x1: '0%', y1: '0%', x2: '0%', y2: '100%', ...attrs});
+    for (const [offset, color, opacity = 1] of stops) {
+      svg(gradient, 'stop', {offset, 'stop-color': color, 'stop-opacity': opacity});
+    }
+  }
+
+  function create(defs, behind) {
+    const texture = randomGenerator(3973);
+    paint(defs, 'sea-sky', [
+      ['0%', '#142a34'], ['39%', '#294047'], ['66%', '#546759'], ['82%', '#a1946a'], ['100%', '#677b67']
+    ]);
+    paint(defs, 'sea-disc', [
+      ['0%', '#ffe6a7'], ['43%', '#eecb85'], ['82%', '#c38d5d'], ['100%', '#a27156']
+    ]);
+    paint(defs, 'sea-water', [
+      ['0%', '#70827a'], ['16%', '#50675f'], ['57%', '#38575a'], ['100%', '#29464e']
+    ]);
+    paint(defs, 'sea-asphalt', [
+      ['0%', '#2b4448'], ['23%', '#20373e'], ['100%', '#162c35']
+    ]);
+    paint(defs, 'sea-scree', [
+      ['0%', '#62716a'], ['54%', '#3b5656'], ['100%', '#243e45']
+    ]);
+    const halo = svg(defs, 'radialGradient', {id: 'sea-halo', cx: '.5', cy: '.48'});
+    for (const [offset, opacity] of [[0, .38], [.48, .24], [.72, .09], [1, 0]]) {
+      svg(halo, 'stop', {offset, 'stop-color': '#dfb77c', 'stop-opacity': opacity});
+    }
+    const shadowPaint = svg(defs, 'radialGradient', {id: 'sea-shadow'});
+    svg(shadowPaint, 'stop', {offset: 0, 'stop-color': '#091d26', 'stop-opacity': .80});
+    svg(shadowPaint, 'stop', {offset: .54, 'stop-color': '#0a2027', 'stop-opacity': .49});
+    svg(shadowPaint, 'stop', {offset: 1, 'stop-color': '#112b32', 'stop-opacity': 0});
+    const grain = svg(defs, 'pattern', {
+      id: 'sea-ink-grain', width: 179, height: 143, patternUnits: 'userSpaceOnUse'
+    });
+    let soot = '';
+    let salt = '';
+    for (let i = 0; i < 625; i++) {
+      const x = Math.floor(texture() * 178);
+      const y = Math.floor(texture() * 142);
+      const mark = 'M' + x + ' ' + y + 'h' + (.21 + texture() * .84).toFixed(2);
+      if (i % 3) soot += mark;
+      else salt += mark;
+    }
+    path(grain, soot, {stroke: '#10212b', 'stroke-width': 1, opacity: .30});
+    path(grain, salt, {stroke: '#ffefb8', 'stroke-width': .8, opacity: .41});
+
+    const sceneClip = svg(defs, 'clipPath', {id: 'sea-window'});
+    svg(sceneClip, 'rect', bounds);
+    const discClip = svg(defs, 'clipPath', {id: 'sea-disc-clip'});
+    svg(discClip, 'circle', {cx: 773, cy: 371, r: 223});
+    const surfClip = svg(defs, 'clipPath', {id: 'sea-surf-clip'});
+    svg(surfClip, 'rect', {x: 37, y: 489, width: 1366, height: 130});
+    const shoulderClip = svg(defs, 'clipPath', {id: 'sea-road-clip'});
+    svg(shoulderClip, 'rect', {x: 37, y: 623, width: 1366, height: 113});
+
+    const scene = svg(behind, 'g', {'clip-path': 'url(#sea-window)', 'aria-hidden': 'true'});
+    svg(scene, 'rect', {...bounds, fill: 'url(#sea-sky)'});
+    svg(scene, 'ellipse', {cx: 774, cy: 398, rx: 559, ry: 365, fill: 'url(#sea-halo)'});
+
+    const sky = svg(scene, 'g', {fill: 'none', 'stroke-linecap': 'round'});
+    let pinpoints = '';
+    for (let i = 0; i < 172; i++) {
+      const x = 45 + texture() * 1350;
+      const y = 129 + texture() * 271;
+      const outsideDisc = Math.hypot(x - 773, y - 371) > 238;
+      if (outsideDisc && (x > 465 || texture() < .37)) {
+        pinpoints += 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'h' + (.17 + texture() * 1.13).toFixed(2);
+      }
+    }
+    path(sky, pinpoints, {stroke: '#eed5a4', opacity: .34, 'stroke-width': .75});
+    path(sky, 'M85 447C256 424 305 452 457 429S689 409 741 414M898 412c124 6 172-18 276-14 87 4 171 15 233-4M1183 450c90-11 138-1 239-13M52 467c146-15 224-4 372-17', {
+      stroke: '#d5b785', 'stroke-width': .8, opacity: .32
+    });
+    path(sky, 'M1104 241c66-5 67 1 101-4 51-7 72 1 113-5M1184 248c32-5 62 1 95-3M119 404c59-4 91 2 145-3 34-4 31-2 57-2', {
+      stroke: '#93a48e', 'stroke-width': .7, opacity: .35
+    });
+    path(sky, 'M1195 176v10m-5-5h10M385 177v7m-3.5-3.5h7M1066 344v8m-4-4h8', {
+      stroke: '#d4c5a3', 'stroke-width': .8, opacity: .51
+    });
+    svg(sky, 'circle', {cx: 773, cy: 371, r: 239, stroke: '#dbc195', opacity: .37, 'stroke-width': .7});
+    path(sky, 'M562 240A246 246 0 0 1 659 152M879 149a246 246 0 0 1 131 199M991 455a236 236 0 0 1-31 56', {
+      stroke: '#e9c89a', opacity: .46, 'stroke-width': .8
+    });
+    path(sky, 'M773 126v14m245 231h-14m-462 0h-14M946 198l-8 8M600 198l8 8', {
+      stroke: '#efd7a3', opacity: .47, 'stroke-width': .65
+    });
+    svg(scene, 'circle', {cx: 773, cy: 371, r: 223, fill: 'url(#sea-disc)'});
+    const disc = svg(scene, 'g', {'clip-path': 'url(#sea-disc-clip)'});
+    let grooves = '';
+    let fissures = '';
+    for (let i = 0; i < 45; i++) {
+      const y = 244 + 6.6 * i;
+      const width = 40 + texture() * 195;
+      const x = 550 + texture() * 272;
+      const spring = (texture() - .5) * 5;
+      grooves += 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'q' +
+        (width / 2).toFixed(1) + ' ' + spring.toFixed(1) + ' ' + width.toFixed(1) + ' 0';
+    }
+    for (let i = 0; i < 29; i++) {
+      const x = 529 + texture() * 425;
+      const y = 333 + texture() * 165;
+      fissures += 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'h' + (3 + texture() * 92).toFixed(1);
+    }
+    path(disc, grooves, {fill: 'none', stroke: '#a77855', 'stroke-width': .75, opacity: .24});
+    path(disc, fissures, {fill: 'none', stroke: '#fff0ba', 'stroke-width': 1, opacity: .21});
+    path(disc, 'M532 439c80-12 148-3 208-6s131-17 277-15M540 445c165 9 253-9 393-9s133 8 185 1M527 463c145 1 179-6 248-4s143 3 264-3M594 475c149 1 245-5 377-9', {
+      fill: 'none', stroke: '#b28a61', 'stroke-width': 1, opacity: .57
+    });
+    svg(disc, 'rect', {x: 550, y: 148, width: 446, height: 446, fill: 'url(#sea-ink-grain)', opacity: .55});
+    svg(scene, 'circle', {cx: 773, cy: 371, r: 223, fill: 'none', stroke: '#ffdf9f', 'stroke-width': .85, opacity: .72});
+
+    const islands = svg(scene, 'g', {fill: 'none'});
+    path(islands, 'M-30 488l77-17 24 4 40-14 27-2 37-11 35 4 20 13 39-2 10 5 32 3 12-2 46 12 72 10v8H-30zm1042 4 29-9 52-3 24-11 36-1 34-8 14-2 14-9 13 1 21-7 25 3 21 7 8 5 16 3 27 12 123 15v13h-454z', {
+      fill: '#536961'
+    });
+    path(islands, 'M-40 487c47-2 80-9 118-10s72-17 102-15c36 0 48 16 86 14s108 9 145 14M1031 492c120-7 153-14 187-26 45-12 75-8 106 8 24 10 73 10 123 18', {
+      stroke: '#839079', 'stroke-width': .8, opacity: .8
+    });
+    svg(scene, 'rect', {x: 37, y: 489, width: 1366, height: 132, fill: 'url(#sea-water)'});
+    path(scene, 'M37 489h1366m-1284 4h133m63 0h254m108 0h333m20 0h104m65 0h243', {
+      fill: 'none', stroke: '#bdaf87', opacity: .55, 'stroke-width': .7
+    });
+
+    const water = svg(scene, 'g', {'clip-path': 'url(#sea-surf-clip)', fill: 'none', 'stroke-linecap': 'round'});
+    const waveBands = [];
+    for (let band = 0; band < 5; band++) {
+      const layer = svg(water, 'g');
+      waveBands.push(layer);
+      let d = '';
+      let accents = '';
+      for (let i = 0; i < 12; i++) {
+        const x = texture() * 289;
+        const y = 493 + band * 20 + 20 * texture();
+        const length = (5 + texture() * 58) * (1 + band * .27);
+        for (let tile = -1; tile <= 5; tile++) {
+          const mark = 'M' + (x + tile * 289).toFixed(1) + ' ' + y.toFixed(1) + 'q' +
+            (length * .48).toFixed(1) + ' -' + (.1 + band * .29).toFixed(1) + ' ' + length.toFixed(1) + ' 0';
+          if (i % 7 === 0) accents += mark;
+          else d += mark;
+        }
+      }
+      path(layer, d, {stroke: '#adbd9a', 'stroke-width': .65 + band * .13, opacity: .28 - band * .023});
+      path(layer, accents, {stroke: '#cfcb9d', 'stroke-width': .6 + band * .16, opacity: .40});
+    }
+    const cinders = svg(water, 'g');
+    let glints = '';
+    let wakes = '';
+    for (let i = 0; i < 184; i++) {
+      const row = i / 184;
+      const y = 490 + 105 * row;
+      const x = 774 + (texture() - .5) * (400 - row * 163);
+      const length = 3 + (1 - row * .36) * texture() * 45;
+      const mark = 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'h' + length.toFixed(1);
+      if (i % 5) glints += mark;
+      else wakes += mark;
+    }
+    path(cinders, glints, {stroke: '#e2be80', 'stroke-width': .78, opacity: .41});
+    path(cinders, wakes, {stroke: '#fae4a6', 'stroke-width': .93, opacity: .52});
+
+    const left = svg(scene, 'g');
+    path(left, 'M-51 502l49-5 36-23 32-5 18-12 30 3 22-8 21 2 22 12 11 16 28 4 10 12 26 1 52 15 35 18 37 5 43 16 25 15 78 19v31H-55z', {
+      fill: '#344d4c'
+    });
+    path(left, 'M-47 519l81-10 35-15 31 2 26-13 25-1 30-9 34 19 30 14 17 12 26 8 37 6 29 19 39 2 42 17 65 13-36 24-515 21z', {
+      fill: '#2b4347'
+    });
+    path(left, 'M24 503l34-12 28-1 27-12 29-5 15 7 19-2m-96 30 27-6 23-10 36-5 31 7 30 22 24 4m-143 12 47-18 27-2 21 6 26 4 28 12 21 3m-111 5 32-7 31 6 42 5 31 12 46 8m-118 4 50-3 28 11 38 4m-71-1 47 10', {
+      fill: 'none', stroke: '#8a9172', 'stroke-width': 1, opacity: .25
+    });
+    path(left, 'M-8 567c92-8 157-3 213 6s112 2 134 10 45 7 72 10m-399-16c79 2 132-2 208 10s164 7 205 19', {
+      fill: 'none', stroke: '#687e71', 'stroke-width': .75, opacity: .61
+    });
+
+    const right = svg(scene, 'g');
+    path(right, 'M1021 587l48-24 41-9 17-11 34-9 26 2 20-13 46-14 21-17 35 4 17-5 13 6 26-8 37-1 25-11 30-2v155h-451z', {
+      fill: '#3d5553'
+    });
+    path(right, 'M1077 591l47-20 32-16 34-9 17-8 35-4 20-16 27-8 38 2 21-11 26 4 36-19 34-4v144h-371z', {
+      fill: '#304b4d'
+    });
+    path(right, 'M1137 566l29-14 37-6 20-11 50-17 25-2m-116 58 63-24 38-8 25-13 37-1 24-9m-144 63 61-20 46-21 37 5m-73 17 56-3 53-18', {
+      fill: 'none', stroke: '#869279', 'stroke-width': .9, opacity: .39
+    });
+
+    // Sail-like marker belongs to the cliff; its scale establishes distance.
+    const beacon = svg(left, 'g', {transform: 'translate(135 452)'});
+    path(beacon, 'M-4 1L-3-22h6L4 1zm-3-24H7l-3-5h-8zM-1-29h2v-4h-2z', {fill:'#30474a'});
+    path(beacon, 'M-3.1-21.5h6.2m-6.7 14h7.2', {fill:'none', stroke:'#a9a383', 'stroke-width': 1});
+    path(beacon, 'M5-25h18m6 0h3', {fill:'none', stroke:'#d1c08c', 'stroke-width': .7, opacity: .7});
+
+    const coast = svg(scene, 'g');
+    path(coast, 'M-10 599c125-12 202-7 310-4 158 5 322 3 428-6s272-1 395 0c125 3 225 1 322-5v152H-10z', {
+      fill: 'url(#sea-scree)'
+    });
+    path(coast, 'M-20 598c162-12 239 1 361 0 144-1 252 5 386-4s297 1 423-1c134-2 204 2 304-7', {
+      fill: 'none', stroke: '#b5a783', 'stroke-width': .75, opacity: .74
+    });
+    path(coast, 'M-19 610c117-11 155-4 200-2l127 2 76 2m-169 8 163-4 118 1m83-13 95 2 148-4 77 2m79 7 132-5 88 1 123-7 118 3', {
+      fill:'none', stroke:'#789388', 'stroke-width':.9, opacity:.55
+    });
+    path(coast, 'M-9 619c128-11 178 0 236-4m770 3c127-16 190-4 305-18 39-4 83-5 109-5', {
+      fill:'none', stroke:'#253f45', 'stroke-width':2.1, opacity:.71
+    });
+    const vergeTiles = [];
+    for (let tile = -1; tile <= 1; tile++) {
+      const stoneNoise = randomGenerator(8027);
+      const verge = svg(coast, 'g');
+      vergeTiles.push(verge);
+      let stones = '';
+      let straws = '';
+      for (let i = 0; i < 206; i++) {
+        const x = i * 7 + stoneNoise() * 5;
+        const y = 600 + stoneNoise() * 27;
+        const length = 1 + stoneNoise() * 7;
+        if (i % 6 === 0) {
+          straws += 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'l' + (-length * .49).toFixed(1) +
+            ' -' + (length * 1.8).toFixed(1) + 'm' + (length * .49).toFixed(1) + ' ' +
+            (length * 1.8).toFixed(1) + 'l' + (length * .49).toFixed(1) + ' -' + (length * 1.25).toFixed(1);
+        } else {
+          stones += 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'l' + (length * .48).toFixed(1) +
+            ' -1.1 ' + (length * .52).toFixed(1) + ' .7';
+        }
+      }
+      path(verge, stones, {fill: 'none', stroke: '#9d9d78', opacity: .48, 'stroke-width': .9});
+      path(verge, straws, {fill: 'none', stroke: '#929274', opacity: .57, 'stroke-width': .8});
+    }
+    path(coast, 'M-25 624c214 4 373-5 535-4 182 2 404 6 625-2l320-3v138H-25z', {fill: 'url(#sea-asphalt)'});
+    path(coast, 'M-25 624c214 4 373-5 535-4 182 2 404 6 625-2l320-3', {
+      fill:'none', stroke:'#a39773', 'stroke-width':1, opacity:.55
+    });
+    path(coast, 'M-45 640c154-.5 204-4 347-4l278 1c242 4 415-.3 529-2 157-1 218-3 338-6', {
+      fill:'none', stroke:'#52726b', 'stroke-width':.9, opacity:.63
+    });
+
+    const road = svg(scene, 'g', {'clip-path':'url(#sea-road-clip)'});
+    const asphaltGrains = path(road, '', {fill:'none', stroke:'#78917f', opacity:.32, 'stroke-width':.68, 'stroke-linecap':'round'});
+    const roadPaint = path(road, '', {fill:'none', stroke:'#c6ac78', opacity:.43, 'stroke-width':1, 'stroke-linecap':'round'});
+    const roadEdge = path(road, '', {fill:'none', stroke:'#a9a586', opacity:.35, 'stroke-width':.82});
+    svg(scene, 'rect', {...bounds, fill:'url(#sea-ink-grain)', opacity:.63, 'pointer-events':'none'});
+    const cast = svg(scene, 'ellipse', {fill: 'url(#sea-shadow)'});
+    const contact = [-.55, .60].map(() => svg(scene, 'ellipse', {fill:'url(#sea-shadow)', opacity:.84}));
+
+    function draw(s, project, geometry) {
+      const distance = s.distance;
+      const time = s.t;
+      const shift = Math.sin(distance * .024);
+      islands.setAttribute('transform', 'translate(' + (-7 * shift) + ' 0)');
+      left.setAttribute('transform', 'translate(' + (-22 * shift) + ' ' + Math.sin(distance * .035) + ')');
+      right.setAttribute('transform', 'translate(' + (-18 * shift) + ' 0)');
+      waveBands.forEach((layer, band) => {
+        const offset = -modulo(distance * (.31 + band * .38), 289);
+        layer.setAttribute('transform', 'translate(' + offset.toFixed(2) + ' ' + (Math.sin(time * .56 + band) * 1.1).toFixed(2) + ')');
+      });
+      cinders.setAttribute('transform', 'translate(' + (Math.sin(time * .51) * 6 - shift * 9).toFixed(2) + ' 0)');
+      vergeTiles.forEach((tile, i) => {
+        const offset = (i - 1) * 1446 - modulo(distance * 53, 1446);
+        tile.setAttribute('transform', 'translate(' + offset.toFixed(2) + ' 0)');
+      });
+
+      let aggregates = '';
+      const projectGround = project.road || project;
+      const curve = s.curvature || 0;
+      function roadProject(x, y, z) {
+        const bearing = curve * x;
+        const lateral = Math.abs(curve) < .0001 ? 0 : (1 - Math.cos(bearing)) / curve;
+        const forward = Math.abs(curve) < .0001 ? x : Math.sin(bearing) / curve;
+        const grade = typeof Drive === 'undefined' ? 0 : Drive.roadHeight(distance + x - Drive.constants.rear[0]) - s.terrain;
+        return projectGround([forward - z * Math.sin(bearing), y + grade * .65, lateral + z * Math.cos(bearing)]);
+      }
+      const roadTile = Math.floor(distance / .69);
+      for (let iz = 0; iz < 6; iz++) {
+        const z = -.7 + iz * .34;
+        for (let i = -6; i <= 6; i++) {
+          const mark = i + roadTile;
+          const x = (i * .69 + iz * .31) - modulo(distance, .69);
+          const a = roadProject(x, -.006, z);
+          const b = roadProject(x + .028 + .012 * modulo(mark + iz, 3), -.006, z + .009 * modulo(mark, 2));
+          aggregates += 'M' + fixed(a) + 'L' + fixed(b);
+        }
+      }
+      asphaltGrains.setAttribute('d', aggregates);
+      let dashed = '';
+      let edge = '';
+      for (let i = -7; i <= 7; i++) {
+        const x = i * .84 - modulo(distance, .84);
+        dashed += 'M' + fixed(roadProject(x, -.018, .92)) +
+          'L' + fixed(roadProject(x + .12, -.018, .92));
+        edge += 'M' + fixed(roadProject(x, -.010, .96)) +
+          'L' + fixed(roadProject(x + .47, -.010, .96));
+      }
+      roadPaint.setAttribute('d', dashed);
+      roadEdge.setAttribute('d', edge);
+
+      const up = [
+        Math.sin(s.pitch || 0) * Math.cos(s.roll || 0),
+        Math.cos(s.pitch || 0) * Math.cos(s.roll || 0),
+        -Math.sin(s.roll || 0)
+      ];
+      function tireFoot(center, axle) {
+        const axial = up[0] * axle[0] + up[1] * axle[1] + up[2] * axle[2];
+        const radial = up.map((component, index) => axial * axle[index] - component);
+        const distance = .34 / Math.hypot(...radial);
+        return project(center.map((component, index) => component + radial[index] * distance));
+      }
+      const rear = tireFoot(geometry?.rear || [-.55, .34, 0], [0, 0, 1]);
+      const front = tireFoot(geometry?.front || [.60, .34, 0], geometry?.frontLateral || [0, 0, 1]);
+      const spanX = front.x - rear.x;
+      const spanY = front.y - rear.y;
+      const angle = Math.atan2(spanY, spanX) * 180 / Math.PI;
+      cast.setAttribute('transform', 'translate(' + ((front.x + rear.x) / 2).toFixed(1) + ' ' +
+        ((front.y + rear.y) / 2 + 5).toFixed(1) + ') rotate(' + angle.toFixed(1) + ')');
+      cast.setAttribute('rx', (.65 * Math.hypot(spanX, spanY) + 26).toFixed(1));
+      cast.setAttribute('ry', (19 + Math.min(13, Math.abs(spanY) * .20)).toFixed(1));
+      for (const [index, p] of [rear, front].entries()) {
+        const shadow = contact[index];
+        shadow.setAttribute('cx', p.x.toFixed(1));
+        shadow.setAttribute('cy', (p.y + 2).toFixed(1));
+        shadow.setAttribute('rx', (p.s * .098).toFixed(1));
+        shadow.setAttribute('ry', (p.s * .023).toFixed(1));
+      }
+    }
+
+    return {draw};
+  }
+
+  return {create};
+})();
+
+
+const Bike = (() => {
+  const NS = "http://www.w3.org/2000/svg";
+  const TAU = 2 * Math.PI;
+  const UP = [0,1,0], FORWARD = [1,0,0], NEAR = [0,0,1];
+  const svg = (tag, attrs = {}, parent) => {
+    const result = document.createElementNS(NS,tag);
+    for (const [key,value] of Object.entries(attrs)) result.setAttribute(key,value);
+    if (parent) parent.append(result);
+    return result;
+  };
+  const set = (element,key,value) => element.setAttribute(key,value);
+  const path = (parent,attrs) => svg("path",attrs,parent);
+  const n = value => Math.round(value*100)/100;
+  const xy = p => n(p.x)+" "+n(p.y);
+  const line = (points,closed=false) => "M"+points.map(xy).join("L")+(closed?"Z":"");
+  const add = (a,b,s=1) => [a[0]+b[0]*s,a[1]+b[1]*s,a[2]+b[2]*s];
+  const mix = (a,b,t) => a.map((value,i)=>value+(b[i]-value)*t);
+  const dist = (a,b) => Math.hypot(b.x-a.x,b.y-a.y);
+  const depth = points => points.reduce((sum,p)=>sum+p.d,0)/points.length;
+  const polar = (c,x,y,r,a) => add(add(c,x,r*Math.cos(a)),y,-r*Math.sin(a));
+  const z = (c,l) => add(c,NEAR,l);
+  const local = (r,a) => (Math.cos(a)*r)+" "+(Math.sin(a)*r);
+  const arc = (r,a,b) => "M"+local(r,a)+"A"+r+" "+r+" 0 "+(b-a>Math.PI?1:0)+" 1 "+local(r,b);
+  const band = (o,i,a,b) => arc(o,a,b)+"L"+local(i,b)+"A"+i+" "+i+" 0 "+(b-a>Math.PI?1:0)+" 0 "+local(i,a)+"Z";
+  const dot = (x,y,r) => "M"+n(x-r)+" "+n(y)+"a"+r+" "+r+" 0 1 0 "+(2*r)+" 0a"+r+" "+r+" 0 1 0 "+(-2*r)+" 0Z";
+  const rotate = angle => " rotate("+n((angle%TAU)*180/Math.PI)+")";
+
+  function matrix(project,center,right,up) {
+    const m=project(center), x=project(add(center,right,.2)), y=project(add(center,up,-.2));
+    return "matrix("+[
+      (x.x-m.x)*5,(x.y-m.y)*5,(y.x-m.x)*5,(y.y-m.y)*5,m.x,m.y
+    ].map(n).join(" ")+")";
+  }
+
+  function definitions(defs) {
+    const gradient = (id,colors) => {
+      const handle=svg("linearGradient",{id,x1:"15%",y1:"0%",x2:"76%",y2:"100%"},defs);
+      for (const [offset,color] of colors) svg("stop",{offset,"stop-color":color},handle);
+      return handle;
+    };
+    const wheelLight = (id, colors) => {
+      const shades = gradient(id, colors);
+      for (const [name, value] of Object.entries({gradientUnits:"userSpaceOnUse",x1:-.244,y1:-.326,x2:.181,y2:.315})) {
+        set(shades,name,value);
+      }
+    };
+    wheelLight("bike-tire-side", [["0%","#566461"],["20%","#2a3e42"],["54%","#152b32"],["87%","#213238"],["100%","#111f27"]]);
+    wheelLight("bike-wheel-ring", [["0%","#f2c388"],["25%","#b29c76"],["57%","#625e46"],["87%","#b98658"],["100%","#e0b27c"]]);
+    gradient("bike-machined", [["0%","#b4cab1"],["35%","#6b8f87"],["51%","#314d50"],["73%","#6d8f84"],["100%","#263a3e"]]);
+    gradient("bike-leather", [["0%","#b77749"],["22%","#87442f"],["57%","#572d29"],["100%","#2a272a"]]);
+    path(defs,{id:"bike-tire-inscription",d:arc(.313,3.57,5.85)});
+    path(defs,{id:"bike-tire-pressure",d:arc(.315,.52,2.75)});
+  }
+
+  function wheel() {
+    const sectors=[];
+    for (let index=0;index<8;index++) {
+      const a=index*TAU/8-.0006,b=(index+1)*TAU/8+.0006;
+      const shell=svg("g");
+      const side=svg("g",{},shell);
+      for (const [outer,inner,fill,opacity] of [
+        [.337,.278,"url(#bike-tire-side)",1],[.336,.333,"#0b2028",1],
+        [.330,.327,"#576a61",.75],[.302,.300,"#74867a",.51],
+        [.286,.277,"#132b31",1],[.282,.269,"url(#bike-wheel-ring)",1],
+        [.278,.276,"#e9bd82",.88],[.271,.2675,"#213e40",1],[.2675,.266,"#a1a391",1]
+      ]) path(side,{d:band(outer,inner,a,b),fill,opacity});
+      const shoulder=path(shell,{fill:"#182f34",stroke:"#0b2229","stroke-width":.6,"stroke-linejoin":"round"});
+      const treadFrame = svg("g", {}, shell);
+      const treadDepthFrame = svg("g", {}, shell);
+      const treadPitch = TAU / 96;
+      const treadMarks = Array.from({length:12}, (_, mark) => {
+        const angle = index * TAU / 8 + mark * treadPitch;
+        return "M" + local(.327, angle - .007) + "L" + local(.334, angle + .010);
+      }).join("");
+      path(treadFrame,{d:treadMarks,fill:"none",stroke:"#79857a",opacity:.57,"stroke-width":.85,"vector-effect":"non-scaling-stroke"});
+      path(treadDepthFrame,{d:treadMarks,fill:"none",stroke:"#718278",opacity:.4,"stroke-width":.78,"vector-effect":"non-scaling-stroke"});
+      const lace=svg("g",{fill:"none","stroke-linecap":"round"});
+      const shadow=path(lace,{stroke:"#183138",opacity:.86,"stroke-width":1.7});
+      const steel=path(lace,{stroke:"#b8bbae",opacity:.88,"stroke-width":.78});
+      const nipples=path(lace,{stroke:"#dcc092","stroke-width":1.6});
+      sectors.push({a,b,shell,side,shoulder,treadFrame,treadDepthFrame,lace,shadow,steel,nipples});
+    }
+    const rearWall=svg("g");
+    svg("circle",{r:.306,fill:"none",stroke:"#0b2027","stroke-width":.051},rearWall);
+    svg("circle",{r:.274,fill:"none",stroke:"#9a774f","stroke-width":.014},rearWall);
+    const writing=svg("g",{fill:"#e0cca7","font-family":"monospace","font-size":.013,"font-weight":700,"letter-spacing":.0018,opacity:.78});
+    svg("textPath",{href:"#bike-tire-inscription",startOffset:"50%","text-anchor":"middle"},svg("text",{},writing)).textContent="PELAGIC  ·  BENTHIC";
+    svg("textPath",{href:"#bike-tire-pressure",startOffset:"50%","text-anchor":"middle"},svg("text",{},writing)).textContent="700 × 32   ·   ALL WEATHER";
+    const valve=svg("g",{"stroke-linecap":"round"});
+    path(valve,{d:"M.254 .002H.278",stroke:"#142b31","stroke-width":.006});
+    path(valve,{d:"M.254 0H.277",stroke:"#d6b783","stroke-width":.003});
+    const hub=svg("g");
+    for (const [r,fill,stroke,width] of [
+      [.034,"#122c33","#c3a06e",.0036],
+      [.025,"url(#bike-machined)","#1a363a",.004],
+      [.012,"#c3ad7f","#102a31",.0028],
+      [.0045,"#24393b","none",0]
+    ]) svg("circle",{r,fill,stroke,"stroke-width":width},hub);
+
+    return (paint,project,center,right,up,lateral,turn) => {
+      const front=add(center,lateral,.022),back=add(center,lateral,-.021);
+      const face=matrix(project,front,right,up);
+      const nearHub=project(front);
+      const rearFace=matrix(project,back,right,up);
+      const step=TAU/96;
+      const treadPhase=rotate(((turn%step)+step)%step);
+      set(rearWall,"transform",rearFace);
+      paint.add(rearWall,project(back).d-.002);
+      for (const sector of sectors) {
+        const {a,b,shell,side,shoulder,treadFrame,treadDepthFrame,lace,shadow,steel,nipples}=sector;
+        const c=(a+b)/2;
+        const farRim=project(polar(back,right,up,.340,c)),nearRim=project(polar(front,right,up,.340,c));
+        const visible=(farRim.x-nearRim.x)*(nearRim.x-nearHub.x)+(farRim.y-nearRim.y)*(nearRim.y-nearHub.y)>0;
+        set(side,"transform",face);
+        if (visible) {
+          const near=[],far=[];
+          for (let j=0;j<=5;j++) {
+            const angle=a+(b-a)*j/5;
+            far.push(project(polar(back,right,up,.339,angle)));
+            near.unshift(project(polar(front,right,up,.335,angle)));
+          }
+          set(shoulder,"d",line(far.concat(near),true));
+        } else set(shoulder,"d","");
+        set(treadFrame,"transform",face+treadPhase);
+        set(treadDepthFrame,"display",visible?"inline":"none");
+        if (visible) set(treadDepthFrame,"transform",rearFace+treadPhase);
+        paint.add(shell,project(polar(front,right,up,.30,c)).d);
+        const wires=[],ferrules=[];
+        let spokeDepth=0;
+        const interval=TAU/32;
+        const first=Math.ceil((a+.0006-turn)/interval);
+        for (let j=0;j<4;j++) {
+          const index=first+j,angle=index*interval+turn;
+          const side=index%2?-.029:.030;
+          const pattern=(index%4+4)%4<2?1:-1;
+          const flange=project(polar(add(center,lateral,side),right,up,.025,angle+pattern*1.11));
+          const end=project(polar(center,right,up,.268,angle));
+          const nib=project(polar(center,right,up,.258,angle));
+          wires.push(line([flange,end]));
+          ferrules.push(line([nib,end]));
+          spokeDepth+=(flange.d+end.d)/2;
+        }
+        set(shadow,"d",wires.join(""));
+        set(steel,"d",wires.join(""));
+        set(nipples,"d",ferrules.join(""));
+        paint.add(lace,spokeDepth/4);
+      }
+      set(writing,"transform",face+rotate(turn));
+      set(valve,"transform",face+rotate(turn));
+      set(hub,"transform",matrix(project,add(center,lateral,.040),right,up));
+      paint.add(writing,nearHub.d+.055);
+      paint.add(valve,project(polar(front,right,up,.270,turn)).d+.010);
+      paint.add(hub,project(add(center,lateral,.039)).d);
+    };
+  }
+
+  function tube(diameter,color,dark,bright) {
+    const group=svg("g",{fill:"none","stroke-linecap":"round","stroke-linejoin":"round"});
+    const layers=[
+      [path(group,{stroke:"#10282d"}),0,1,2.2],
+      [path(group,{stroke:dark}),0,1,0],
+      [path(group,{stroke:color}),-.10,.77,0],
+      [path(group,{stroke:bright,opacity:.88}),-.28,.16,0],
+      [path(group,{stroke:"#fff0c9",opacity:.46}),-.37,.05,0]
+    ];
+    return (paint,project,source,bias=0) => {
+      const p=source.map(project);
+      const width=p[0].s*diameter;
+      const mode={2:"L",3:"Q",4:"C"}[p.length];
+      for (const [stroke,offset,scale,edge] of layers) {
+        const q=p.map(v=>n(v.x)+" "+n(v.y+offset*width));
+        set(stroke,"d","M"+q[0]+mode+q.slice(1).join(" "));
+        set(stroke,"stroke-width",n(Math.max(.38,width*scale+edge)));
+      }
+      paint.add(group,depth(p)+bias);
+    };
+  }
+
+  function stripes(spec) {
+    const group=svg("g");
+    const marks=spec.map(([,stroke])=>path(group,{stroke}));
+    return (paint,project,first,last,width,bias=.017) => {
+      const a=project(first),b=project(last),length=dist(a,b);
+      if (length<.1) return;
+      const ux=(b.x-a.x)/length,uy=(b.y-a.y)/length;
+      spec.forEach(([fraction,,thickness],i)=>{
+        const x=a.x+(b.x-a.x)*fraction,y=a.y+(b.y-a.y)*fraction;
+        const radius=width*a.s/2;
+        set(marks[i],"d","M"+n(x-uy*radius)+" "+n(y+ux*radius)+"L"+n(x+uy*radius)+" "+n(y-ux*radius));
+        set(marks[i],"stroke-width",n(thickness*a.s));
+      });
+      paint.add(group,(a.d+b.d)/2+bias);
+    };
+  }
+
+  function frame() {
+    const cream=d=>tube(d,"#ddba7c","#8e6b49","#f4d49a");
+    const jade=d=>tube(d,"#44736c","#294c4c","#86aa92");
+    const steel=d=>tube(d,"#78968a","#344f50","#b0be9f");
+    const pair=f=>[f(),f()];
+    const top=cream(.044),down=cream(.058),seat=cream(.049),headset=jade(.062);
+    const seatStays=pair(()=>cream(.024)),chainStays=pair(()=>cream(.031));
+    const fork=pair(()=>cream(.043)),axleCaps=pair(()=>jade(.035)),dropouts=pair(()=>jade(.031));
+    const stem=steel(.032),bar=steel(.025),seatpost=steel(.026),saddleRails=pair(()=>steel(.025));
+    const grips=pair(()=>tube(.037,"#30484a","#122e36","#657668"));
+    const wraps=pair(()=>stripes([[.38,"#718478",.002],[.55,"#556b65",.002],[.75,"#8b9a83",.002],[.96,"#a78756",.004]]));
+    const lugs=[
+      stripes([[.15,"#8c754e",.016],[.183,"#e5c58d",.003],[.38,"#477971",.015],[.42,"#e0b875",.003]]),
+      stripes([[.18,"#ac8158",.012],[.20,"#b4513b",.007],[.23,"#eaca90",.005],[.25,"#3d6b65",.009]]),
+      stripes([[.22,"#3a625c",.012],[.26,"#d69e64",.006],[.29,"#3a625c",.006]]),
+      stripes([[.26,"#e4ba7d",.008],[.61,"#ddad74",.008]])
+    ];
+    const lettering=svg("g");
+    svg("text",{x:0,y:2.7,"text-anchor":"middle",fill:"#274b48","font-family":"sans-serif","font-weight":900,"font-size":10,"letter-spacing":2.4},lettering).textContent="PELAGIC";
+    path(lettering,{d:"M-40 5H40",stroke:"#996a47","stroke-width":.62});
+    const badge=svg("g");
+    path(badge,{d:"M-4 -8Q0 -10 4 -8L3 1 0 5 -3 1Z",fill:"#c18d5c",stroke:"#244246","stroke-width":1});
+    path(badge,{d:"M-2 -4L0 -6 2 -4 0 -2Z M-2 0Q0 -2 2 0",fill:"none",stroke:"#374845","stroke-width":.8});
+    const saddle=svg("g");
+    const rail=path(saddle,{fill:"none",stroke:"#b8ab87","stroke-linecap":"round","stroke-width":2.6});
+    const saddlePad=path(saddle,{fill:"url(#bike-leather)",stroke:"#112d33","stroke-width":2.2,"stroke-linejoin":"round"});
+    const stitch=path(saddle,{fill:"none",stroke:"#e9ae70","stroke-width":.85,"stroke-dasharray":"2 2",opacity:.74});
+    const rivets=path(saddle,{fill:"#d7b279",stroke:"#592f2d","stroke-width":.6});
+    const cables=pair(()=>{
+      const group=svg("g",{fill:"none","stroke-linecap":"round"});
+      return {group,shell:path(group,{stroke:"#1d3437","stroke-width":2.6}),inside:path(group,{stroke:"#cab187","stroke-width":.68})};
+    });
+    const brakeHardware=pair(()=>({
+      caliper:tube(.017,"#77978c","#263f44","#c5c7ad"),
+      lever:tube(.010,"#8b9e8a","#384d48","#e9cc91"),
+      pads:pair(()=>tube(.022,"#354942","#10282d","#77806a"))
+    }));
+    const wireStays=pair(()=>tube(.015,"#789186","#334e4e","#b5b59a"));
+    const rack=tube(.018,"#9b8a61","#3a4b43","#d2bc83");
+
+    return (paint,project,s,g)=>{
+      const bottomHead=g.forkCrown,seatTop=[-.225,.841,0],topHead=g.head;
+      const seatRail=add(g.saddle,UP,-.030);
+      top(paint,project,[seatTop,[-.025,.849,0],[.174,.851,0],topHead],.001);
+      down(paint,project,[g.bottom,[.134,.565,0],bottomHead],.002);
+      seat(paint,project,[g.bottom,seatTop],.003);
+      headset(paint,project,[bottomHead,topHead],.011);
+      seatpost(paint,project,[seatTop,seatRail],.003);
+      lugs[0](paint,project,seatTop,topHead,.043);
+      lugs[1](paint,project,bottomHead,g.bottom,.056);
+      lugs[2](paint,project,seatTop,g.bottom,.044,.022);
+      lugs[3](paint,project,topHead,bottomHead,.065,.022);
+
+      for (let i=0;i<2;i++) {
+        const side=i===0?-1:1;
+        const dropout=z(g.rear,.067*side);
+        const foot=add(g.front,g.frontLateral,.060*side);
+        const crown=add(bottomHead,g.frontLateral,.036*side);
+        const bend=g.steerPoint([g.front[0]-.015,g.front[1]+.24,.064*side]);
+        seatStays[i](paint,project,[dropout,z([-.36,.63,0],.045*side),z(seatTop,.026*side)],.001);
+        chainStays[i](paint,project,[dropout,z([-.23,.352,0],.063*side),z(g.bottom,.045*side)],.002);
+        fork[i](paint,project,[foot,bend,crown],.003);
+        axleCaps[i](paint,project,[add(foot,UP,-.009),add(foot,UP,.011)],.002);
+        dropouts[i](paint,project,[add(dropout,UP,-.008),add(dropout,UP,.008)],.002);
+        wireStays[i](paint,project,[dropout,add(g.rack[i],UP,-.012)],.002);
+        const brace=g.supports[i];
+        saddleRails[i](paint,project,[seatRail,mix(seatRail,brace,.68),add(brace,FORWARD,-.032),add(brace,FORWARD,.044)],.005);
+      }
+      rack(paint,project,[g.rack[0],add(mix(g.rack[0],g.rack[1],.5),FORWARD,-.018),g.rack[1]],.005);
+
+      const stemEnd=add(mix(g.bars[0],g.bars[1],.5),g.frontForward,-.010);
+      stem(paint,project,[topHead,g.steerPoint(add(topHead,UP,.111)),stemEnd],.004);
+      const knuckles=g.bars.map(p=>mix(stemEnd,p,.65));
+      const barInside=g.bars.map(p=>add(mix(stemEnd,p,.54),g.frontUp,-.033));
+      bar(paint,project,[knuckles[0],barInside[0],barInside[1],knuckles[1]],.003);
+      for (let i=0;i<2;i++) {
+        const gripEnd=add(g.bars[i],g.frontLateral,i===0?-.047:.047);
+        grips[i](paint,project,[knuckles[i],g.bars[i],gripEnd],.003);
+        wraps[i](paint,project,knuckles[i],gripEnd,.032,.03);
+      }
+
+      const decalA=project(mix(g.bottom,bottomHead,.26)),decalB=project(mix(g.bottom,bottomHead,.77));
+      const decalAngle=Math.atan2(decalB.y-decalA.y,decalB.x-decalA.x)*180/Math.PI;
+      set(lettering,"transform","translate("+n((decalA.x+decalB.x)/2)+" "+n((decalA.y+decalB.y)/2)+") rotate("+n(decalAngle)+") scale("+n(decalA.s/325)+")");
+      paint.add(lettering,(decalA.d+decalB.d)/2+.036);
+      const badgePoint=project(mix(bottomHead,topHead,.58));
+      set(badge,"transform","translate("+xy(badgePoint)+") rotate(15)");
+      paint.add(badge,badgePoint.d+.045);
+
+      const corners=[
+        [-.118,0,.070],[-.110,.027,.054],[-.043,.023,.028],
+        [.115,.012,.020],[.106,-.009,.022],[-.086,-.023,.062]
+      ].map(p=>project(add(g.saddle,p)));
+      const [a,b,c,d,e,f]=corners.map(xy);
+      set(saddlePad,"d","M"+a+"Q"+b+" "+c+"Q"+d+" "+e+"L"+f+"Q"+a+" "+a+"Z");
+      set(stitch,"d","M"+a+"Q"+b+" "+c+"Q"+d+" "+e);
+      set(rail,"d",line([project(add(seatRail,FORWARD,-.088)),project(add(seatRail,UP,-.009)),project(add(seatRail,FORWARD,.081))]));
+      set(rivets,"d",dot(corners[0].x+6,corners[0].y-2,2.05)+dot(corners[4].x-2,corners[4].y-2,1.45));
+      paint.add(saddle,project(z(g.saddle,.042)).d+.003);
+
+      for (let i=0;i<2;i++) {
+        const isFront=i===1,axle=isFront?g.front:g.rear;
+        const lateral=isFront?g.frontLateral:NEAR,up=isFront?g.frontUp:UP,forward=isFront?g.frontForward:FORWARD;
+        const brake=s.brake||0;
+        const fall=.310-.009*brake,vertex=add(axle,up,fall+.038);
+        const left=add(add(axle,up,fall),lateral,-.061);
+        const right=add(add(axle,up,fall),lateral,.061);
+        brakeHardware[i].caliper(paint,project,[left,vertex,right],.014);
+        for (let j=0;j<2;j++) {
+          const side=j===0?-1:1;
+          const block=add(add(axle,up,fall-.039),lateral,(.039-.010*brake)*side);
+          brakeHardware[i].pads[j](paint,project,[add(block,forward,-.019),add(block,forward,.019)],.017);
+        }
+        const hinge=g.brakeHinges[i],lever=g.brakes[i];
+        brakeHardware[i].lever(paint,project,[hinge,add(mix(hinge,lever,.65),up,-.008),lever],.014);
+        const cable=cables[i];
+        const guide=isFront?add(topHead,FORWARD,.025):add(seatTop,UP,.026);
+        const p=[hinge,add(hinge,FORWARD,.016),add(guide,UP,.139),guide,add(guide,UP,-.052),add(vertex,UP,.019),vertex].map(project).map(xy);
+        const d="M"+p[0]+"C"+p.slice(1,4).join(" ")+"C"+p.slice(4).join(" ");
+        set(cable.shell,"d",d);
+        set(cable.inside,"d",d);
+        paint.add(cable.group,project(guide).d+.022);
+      }
+    };
+  }
+
+  function gear(teeth,radius,pocket,isRing) {
+    const group=svg("g");
+    const tooth=TAU/teeth,d=[];
+    const phase=-(pocket+tooth*.5);
+    for (let i=0;i<teeth;i++) {
+      const a=i*tooth+phase;
+      d.push(local(radius-.0044,a-tooth*.48),local(radius+.0033,a-tooth*.19),local(radius+.0033,a+tooth*.17),local(radius-.0044,a+tooth*.45));
+    }
+    path(group,{d:"M"+d.join("L")+"Z",fill:"url(#bike-machined)",stroke:"#132a30","stroke-width":.0025,"stroke-linejoin":"round"});
+    svg("circle",{r:radius-.009,fill:"#243d3e",stroke:"#b7ad88","stroke-width":.0021},group);
+    svg("circle",{r:radius-.015,fill:"#304a47",stroke:"#779187","stroke-width":.002},group);
+    const webs=isRing?5:4;
+    for (let i=0;i<webs;i++) {
+      const a=i*TAU/webs;
+      const d="M"+[local(radius-.015,a),local(radius*.32,a+.28),local(radius*.27,a+.85),local(radius-.021,a+.57)].join("L")+"Z";
+      path(group,{d,fill:"#18343a",stroke:"#779088","stroke-width":.0017});
+      svg("circle",{cx:(radius-.021)*Math.cos(a+.21),cy:(radius-.021)*Math.sin(a+.21),r:isRing?.0039:.0028,fill:"#d5bb8d",stroke:"#2d433f","stroke-width":.0019},group);
+    }
+    svg("circle",{r:isRing?.016:.010,fill:"#8d9e8c",stroke:"#223b3c","stroke-width":.004},group);
+    return (paint,project,center,angle)=>{
+      set(group,"transform",matrix(project,center,FORWARD,UP)+rotate(angle));
+      paint.add(group,project(center).d+.002);
+    };
+  }
+
+  function platform() {
+    const group=svg("g",{"stroke-linejoin":"round"});
+    const l=.055,h=.013,w=.068;
+    const vertices=[[-l,h,-w],[l,h,-w],[l,h,w],[-l,h,w],[-l,-h,-w],[l,-h,-w],[l,-h,w],[-l,-h,w]];
+    const indices=[[0,1,2,3],[4,7,6,5],[1,5,6,2],[0,3,7,4],[3,2,6,7],[0,4,5,1]];
+    const colors=["#53716a","#344e4e","#98a087","#3f5e5a","#566e64","#4b625a"];
+    const faces=indices.map((index,i)=>({index,element:path(group,{stroke:"#112b31","stroke-width":1.55,fill:colors[i]}),i}));
+    const reflector=path(group,{fill:"#d18f56",stroke:"#553f30","stroke-width":.65});
+    const tread=path(group,{fill:"#223c3d",stroke:"#b3af84","stroke-width":.65,"fill-rule":"evenodd"});
+    const pins=path(group,{fill:"none",stroke:"#d0bd93","stroke-width":1.1,"stroke-linecap":"round"});
+    let previousOrder="";
+    return (paint,project,pedal)=>{
+      const pos=([f,u,j])=>project(add(add(add(pedal.center,pedal.forward,f),pedal.normal,u),pedal.lateral||NEAR,j));
+      const points=vertices.map(pos);
+      const order=faces.map(face=>{
+        const facePoints=face.index.map(i=>points[i]);
+        set(face.element,"d",line(facePoints,true));
+        return {face,d:depth(facePoints)};
+      }).sort((a,b)=>a.d-b.d);
+      const currentOrder=order.map(o=>o.face.i).join("");
+      if (currentOrder!==previousOrder) {
+        for (const {face} of order) group.append(face.element);
+        group.append(reflector,tread,pins);
+        previousOrder=currentOrder;
+      }
+      const outer=[[-.048,-.057],[.048,-.057],[.048,.057],[-.048,.057]];
+      const inner=[[-.028,-.040],[.028,-.040],[.028,.040],[-.028,.040]];
+      const top=points=>points.map(([f,j])=>pos([f,h+.0006,j]));
+      set(tread,"d",line(top(outer),true)+line(top(inner),true));
+      const topVisible=currentOrder.indexOf("0")>currentOrder.indexOf("1");
+      set(tread,"display",topVisible?"inline":"none");
+      const side=currentOrder.indexOf("4")>currentOrder.indexOf("5")?1:-1;
+      set(reflector,"d",line([[-.031,.006],[.030,.006],[.030,-.007],[-.031,-.007]].map(([f,u])=>pos([f,u,side*(w+.0004)])),true));
+      const marks=[];
+      for (const end of [-1,1]) {
+        for (let i=0;i<5;i++) {
+          const p=-.049+i*.0245;
+          marks.push(line([pos([end*.046,h+.001,p]),pos([end*.052,h+.001,p])]));
+        }
+        marks.push(line([pos([-.031,h+.001,-.054*end]),pos([.032,h+.001,-.054*end])]));
+      }
+      set(pins,"d",marks.join(""));
+      set(pins,"display",topVisible?"inline":"none");
+      paint.add(group,project(pedal.center).d+.003);
+    };
+  }
+
+  function drivetrain() {
+    const c=Drive.constants;
+    const ring=gear(c.ringTeeth,c.ringRadius,c.ringPocketPhase,true);
+    const cog=gear(c.cogTeeth,c.cogRadius,c.cogPocketPhase,false);
+    const chain=Array.from({length:12},()=>{
+      const group=svg("g",{"stroke-linecap":"round"});
+      const backing=path(group,{stroke:"#142b2e","stroke-width":4.6,fill:"none"});
+      const plates=path(group,{stroke:"#9c8e68","stroke-width":2.8,fill:"none"});
+      const alternate=path(group,{stroke:"#beab80","stroke-width":2.65,fill:"none"});
+      const rivets=path(group,{fill:"#d2c9a5",stroke:"#263c3b","stroke-width":.42});
+      return {group,backing,plates,alternate,rivets};
+    });
+    const cranks=[-1,1].map(()=>tube(.035,"#839887","#334c4c","#b7bc9e"));
+    const shafts=[-1,1].map(()=>tube(.024,"#74867a","#2c4143","#9dac91"));
+    const collars=[-1,1].map(()=>tube(.041,"#858e72","#253d3e","#bdab82"));
+    const pedals=[platform(),platform()];
+
+    return (paint,project,s,g)=>{
+      const chainZ=c.chainZ??.075;
+      ring(paint,project,z(g.bottom,chainZ),s.crank);
+      cog(paint,project,z(g.rear,chainZ),s.cogAngle);
+      const chainTravel=s.chainTravel%c.chainLength;
+      const pins=Array.from({length:c.chainLinks},(_,i)=>project(Drive.chainAt(i*c.chainPitch+chainTravel)));
+      for (let i=0;i<chain.length;i++) {
+        const {group,backing,plates,alternate,rivets}=chain[i];
+        const from=Math.floor(i*pins.length/chain.length),to=Math.floor((i+1)*pins.length/chain.length);
+        const base=[],first=[],second=[],dots=[];
+        for (let j=from;j<to;j++) {
+          const a=pins[j],b=pins[(j+1)%pins.length];
+          if (j===from) base.push("M"+xy(a));
+          base.push("L"+xy(b));
+          (j%2?first:second).push(line([a,b]));
+          dots.push(dot(a.x,a.y,1.05));
+        }
+        set(backing,"d",base.join(""));
+        set(plates,"d",first.join(""));
+        set(alternate,"d",second.join(""));
+        set(rivets,"d",dots.join(""));
+        paint.add(group,depth(pins.slice(from,to))+.010);
+      }
+      for (let i=0;i<2;i++) {
+        const side=i===0?-1:1,platform=g.pedals[i];
+        const crankRoot=z(g.bottom,.111*side);
+        const crankEnd=[platform.axle[0],platform.axle[1],.127*side];
+        collars[i](paint,project,[z(g.bottom,.086*side),z(g.bottom,.129*side)],.003*side);
+        cranks[i](paint,project,[crankRoot,crankEnd],.004*side);
+        shafts[i](paint,project,[crankEnd,platform.center],.003*side);
+        pedals[i](paint,project,platform);
+      }
+    };
+  }
+
+  function create(defs) {
+    definitions(defs);
+    const rear=wheel(), front=wheel();
+    const body=frame(), transmission=drivetrain();
+    return {
+      draw(paint,project,s,g) {
+        rear(paint,project,g.rear,FORWARD,UP,NEAR,s.rearAngle);
+        front(paint,project,g.front,g.frontForward,g.frontUp,g.frontLateral,s.frontAngle);
+        body(paint,project,s,g);
+        transmission(paint,project,s,g);
+      }
+    };
+  }
+  return {create};
+})();
+
+
+const Creature = (() => {
+  const ns = 'http://www.w3.org/2000/svg';
+  const artScale = 300;
+  const subdivisions = 5;
+  const cupCount = 20;
+  const silhouette = 'M -99 -18 C -104 -43 -97 -70 -80 -90 C -63 -111 -27 -119 3 -108 C 24 -102 39 -89 51 -71 C 59 -60 66 -51 72 -37 C 80 -21 78 -2 70 15 C 64 27 65 38 56 50 C 49 59 40 64 29 63 C 15 63 11 72 7 81 C 2 94 -16 98 -32 83 C -46 70 -45 56 -53 49 C -70 38 -91 16 -99 -18 Z';
+  const tubePalettes = [
+    ['#582d36', '#a4514e', '#d57762', '#a25751', '#512a34'],
+    ['#682b30', '#cd5345', '#f29670', '#b14f3c', '#652a34'],
+    ['#572b36', '#ae4a44', '#de7a60', '#a55345', '#5c2a36'],
+    ['#692a32', '#cf5345', '#f38d68', '#b04938', '#622932'],
+    ['#552832', '#a34e4b', '#d47a61', '#9e514b', '#532935'],
+    ['#632831', '#c45544', '#ea8664', '#ad4f41', '#5d2832'],
+    ['#642932', '#c94d42', '#ef8964', '#b44a3b', '#622933'],
+    ['#672b34', '#c45449', '#ee8b6b', '#b04d40', '#652d35']
+  ];
+  const palettes = {
+    mantle: ['#ffd49a', '#f49b6d', '#dd6553', '#a8403b', '#592a33'],
+    velvet: ['#ffc18b', '#e7755c', '#b4463b', '#662832'],
+    iris: ['#ffeaba', '#e8bb73', '#9c633f', '#522f2d']
+  };
+
+  function element(tag, attrs = {}, parent) {
+    const node = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    if (parent) parent.append(node);
+    return node;
+  }
+
+  function path(parent, attributes) {
+    return element('path', attributes, parent);
+  }
+
+  function radial(defs, name, settings, colors, offsets) {
+    const node = element('radialGradient', { id: name, ...settings }, defs);
+    colors.forEach((color, index) => element('stop', {
+      offset: offsets[index], 'stop-color': color
+    }, node));
+  }
+
+  function randomGenerator(seed) {
+    return () => {
+      seed = Math.imul(1664525, seed) + 1013904223 | 0;
+      return (seed >>> 0) / 4294967296;
+    };
+  }
+
+  function grain(seed, count, x, y, width, height, maximum, stipple = false) {
+    const random = randomGenerator(seed);
+    let data = '';
+    for (let index = 0; index < count; index++) {
+      const theta = random() * Math.PI * 2;
+      const radius = Math.sqrt(random());
+      const x0 = x + Math.cos(theta) * radius * width;
+      const y0 = y + Math.sin(theta) * radius * height;
+      const rx = maximum * (.18 + random() * .82);
+      const ry = rx * (.25 + random() * .52);
+      if (stipple) {
+        data += `M${round1(x0)} ${round1(y0)}q${round1(rx * .72)} ${round1(-ry)} ${round1(rx * 2)} ${round1(-ry * 1.2)}l${round1(-rx * .42)} ${round1(ry * 1.35)}Z`;
+      } else {
+        data += `M${round1(x0 - rx)} ${round1(y0)}a${round1(rx)} ${round1(ry)} 0 1 0 ${round1(rx * 2)} 0a${round1(rx)} ${round1(ry)} 0 1 0 ${round1(-rx * 2)} 0Z`;
+      }
+    }
+    return data;
+  }
+
+  function makeDefs(defs) {
+    radial(defs, 'oct-mantle', { cx: '32%', cy: '18%', r: '85%', fx: '32%', fy: '15%' }, palettes.mantle, [0, .24, .49, .79, 1]);
+    radial(defs, 'oct-velvet', { cx: '37%', cy: '22%', r: '80%' }, palettes.velvet, [0, .27, .65, 1]);
+    radial(defs, 'oct-iris', { cx: '48%', cy: '30%', r: '72%' }, palettes.iris, [0, .34, .73, 1]);
+    const clip = element('clipPath', { id: 'oct-mantle-clip' }, defs);
+    path(clip, { d: silhouette });
+    const cup = element('g', { id: 'oct-sucker' }, defs);
+    element('ellipse', { rx: 1.09, ry: 1.03, fill: '#703831', opacity: .45, cy: .10 }, cup);
+    element('ellipse', { rx: .99, ry: .92, fill: '#edb18a', stroke: '#a45143', 'stroke-width': .18 }, cup);
+    element('ellipse', { rx: .61, ry: .54, fill: '#a45a50', stroke: '#c68064', 'stroke-width': .10 }, cup);
+    path(cup, { d: 'M-.66 -.38Q-.17 -.92 .46 -.57M-.45 .39Q-.04 .65 .40 .34', fill: 'none', stroke: '#ffdbad', 'stroke-width': .13, 'stroke-linecap': 'round', opacity: .8 });
+  }
+
+  function makeMantle() {
+    const mantle = element('g', { 'data-organ': 'mantle' });
+    path(mantle, { d: silhouette, fill: 'url(#oct-mantle)', stroke: '#612d36', 'stroke-width': 2, 'stroke-linejoin': 'round' });
+    const skin = element('g', { 'clip-path': 'url(#oct-mantle-clip)' }, mantle);
+    path(skin, { d: 'M-118 -26C-92 -33 -86 -19 -64 -16C-46 -14 -36 -23 -25 -19C-52 -8 -60 14 -43 29C-34 36 -23 40 -2 38C25 36 30 22 47 23C61 24 68 17 79 6C75 45 63 79 33 89C7 97 -5 104 -32 98C-63 89 -72 76 -86 55Z', fill: '#642f36', opacity: .19 });
+    path(skin, { d: 'M-96 -33C-91 -74 -70 -101 -35 -106C-11 -110 17 -99 30 -86C11 -99 -17 -102 -34 -98C-61 -92 -80 -75 -88 -46C-91 -38 -89 -25 -93 -19Z', fill: '#ffe1ae', opacity: .47 });
+    path(skin, { d: 'M-88 -25C-83 -57 -66 -74 -53 -79C-46 -81 -41 -77 -47 -73C-67 -64 -71 -47 -78 -23C-80 -16 -85 -13 -88 -25Z', fill: '#ffac7c', opacity: .34 });
+    path(skin, { d: 'M-70 24C-55 43 -35 52 -14 55C-3 57 2 56 10 60C-3 63 -4 75 -13 78C-33 77 -31 67 -39 63C-48 59 -63 50 -70 24Z', fill: '#aa443f', opacity: .6 });
+    path(skin, { d: 'M-75 6C-68 17 -58 25 -49 28M-43 32C-26 43 -7 44 7 41M-59 32C-45 49 -28 50 -13 54M-55 44C-42 54 -33 56 -25 58M-41 64C-33 68 -26 70 -23 76', fill: 'none', stroke: '#773539', 'stroke-width': 1.35, 'stroke-linecap': 'round', opacity: .47 });
+    path(skin, { d: 'M-87 -34C-83 -59 -70 -76 -59 -82M-47 -91C-25 -99 -5 -95 12 -88M-61 23C-47 37 -27 43 -16 43M-7 44C2 44 9 42 17 38M-36 55C-27 57 -23 59 -17 63', fill: 'none', stroke: '#ffd49c', 'stroke-width': 1.2, 'stroke-linecap': 'round', opacity: .46 });
+    path(skin, { d: grain(78, 194, -22, -28, 82, 94, 2.0), fill: '#7b363a', opacity: .21 });
+    path(skin, { d: grain(102, 144, -28, -45, 70, 57, 1.45), fill: '#ffe4b0', opacity: .57 });
+    path(skin, { d: grain(187, 91, -13, 20, 65, 53, 1.65, true), fill: '#ffad85', opacity: .37 });
+    path(skin, { d: grain(221, 49, -50, -72, 43, 26, 1.1), fill: '#fff1cb', opacity: .71 });
+    path(skin, { d: 'M-32 -32C-30 -40 -22 -44 -14 -42M-47 -16C-45 -23 -39 -23 -35 -24M2 -49C7 -55 14 -55 17 -52M-19 -8C-16 -15 -9 -16 -4 -15M-62 -16C-64 -10 -58 -7 -55 -8', fill: 'none', stroke: '#ab4f45', 'stroke-width': 1, 'stroke-linecap': 'round', opacity: .45 });
+
+    // The siphon is a short mantle outlet above the arm web.
+    path(mantle, { d: 'M36 32C43 32 48 35 55 33L66 31C73 31 76 37 74 42C70 51 60 53 53 52C44 52 36 54 31 49C28 44 31 36 36 32Z', fill: 'url(#oct-velvet)', stroke: '#713536', 'stroke-width': 1.15 });
+    const siphon = element('g', {}, mantle);
+    path(siphon, { d: 'M64 32C72 29 78 36 74 43C72 49 64 50 61 46C57 43 59 36 64 32Z', fill: '#6e3638', stroke: '#ec9870', 'stroke-width': 1.35 });
+    path(siphon, { d: 'M64 36C69 33 73 37 71 42C70 45 65 47 63 43Q61 40 64 36Z', fill: '#35252b' });
+    path(mantle, { d: 'M37 34C45 34 47 39 55 37M34 47C40 49 47 48 51 48', fill: 'none', stroke: '#ffbb88', 'stroke-width': .9, opacity: .66, 'stroke-linecap': 'round' });
+    return { mantle, siphon };
+  }
+
+  function makeEye(far) {
+    const socket = element('g', { 'data-organ': far ? 'far-eye' : 'near-eye' });
+    path(socket, { d: 'M-33 0C-36 -14 -21 -28 -3 -29C13 -32 27 -22 34 -14C42 -3 38 11 24 18C10 28 -7 24 -19 18C-26 13 -31 8 -33 0Z', fill: 'url(#oct-velvet)', stroke: '#853a3a', 'stroke-width': 1.2 });
+    path(socket, { d: 'M-30 -6C-22 -20 -1 -26 15 -20C23 -18 26 -16 31 -12M-17 18C-7 23 4 23 12 21', fill: 'none', stroke: '#f7ac7e', 'stroke-width': 1.6, opacity: .7, 'stroke-linecap': 'round' });
+    path(socket, { d: grain(far ? 27 : 120, 40, -5, -8, 33, 20, .95), fill: '#ffd6a2', opacity: .4 });
+    const opening = element('g', {}, socket);
+    path(opening, { d: 'M-27 -2C-21 -12 -7 -18 8 -17C24 -16 33 -10 32 -3C25 6 17 13 5 15C-8 17 -23 11 -27 -2Z', fill: '#3b2629', stroke: '#783a34', 'stroke-width': 1.8 });
+    path(opening, { d: 'M-20 -2C-14 -11 -3 -15 8 -14C19 -14 28 -10 28 -4C21 6 13 10 3 12C-7 13 -17 7 -20 -2Z', fill: 'url(#oct-iris)' });
+    const pupil = element('g', {}, opening);
+    path(pupil, { d: 'M-15 -3Q-10 -7 -3 -5Q2 -5 5 -8Q10 -11 15 -7Q20 -6 23 -8L23 -4Q21 3 13 4L-4 4Q-13 3 -15 -3Z', fill: '#272728' });
+    path(pupil, { d: 'M-1 -8Q5 -11 11 -10M-9 -7L-7 -8', fill: 'none', stroke: '#fff1cb', 'stroke-width': 1.15, 'stroke-linecap': 'round', opacity: .94 });
+    element('circle', { cx: 14, cy: .4, r: 1.2, fill: '#fbe7b9', opacity: .65 }, pupil);
+    path(opening, { d: 'M-24 -5C-15 -15 3 -20 16 -16C22 -15 26 -13 31 -10M-21 6C-10 15 3 18 13 13C21 9 28 4 32 1', fill: 'none', stroke: '#6f3535', 'stroke-width': 1.75, 'stroke-linecap': 'round' });
+    path(socket, { d: 'M-30 -9C-20 -22 -7 -24 7 -23C19 -22 27 -17 33 -14M-26 12Q-14 22 3 21', fill: 'none', stroke: '#973f3c', 'stroke-width': 1.2, opacity: .9, 'stroke-linecap': 'round' });
+    return { socket, opening, pupil, far };
+  }
+
+  function tint(a, b, amount) {
+    const channels = [1, 3, 5].map(index => Math.round(lerp(
+      parseInt(a.slice(index, index + 2), 16),
+      parseInt(b.slice(index, index + 2), 16),
+      amount
+    )));
+    return `rgb(${channels.join(',')})`;
+  }
+
+  function makeTube(defs, armIndex) {
+    const id = `oct-arm-skin-${armIndex}`;
+    const art = element('g', { id }, defs);
+    const palette = tubePalettes[armIndex];
+    const inks = [
+      [1, palette[0]], [.924, tint(palette[0], palette[3], .66)],
+      [.782, tint(palette[3], palette[1], .64)],
+      [.630, tint(palette[1], palette[2], .19)], [.459, tint(palette[1], palette[2], .46)],
+      [.274, tint(palette[1], palette[2], .75)], [.106, palette[2]]
+    ];
+    const bands = inks.map(([span, fill]) => ({ span, node: path(art, { fill }) }));
+    const contour = path(art, { fill: 'none', stroke: '#542b33', 'stroke-width': .95, opacity: .83, 'stroke-linecap': 'round' });
+    const shimmer = path(art, { fill: 'none', stroke: '#ffd1a0', 'stroke-width': .76, opacity: .43, 'stroke-linecap': 'round' });
+    const segments = Array.from({ length: subdivisions }, (_, index) => {
+      const clipId = `oct-arm-clip-${armIndex}-${index}`;
+      const clip = element('clipPath', { id: clipId, clipPathUnits: 'userSpaceOnUse' }, defs);
+      const envelope = path(clip, {});
+      const group = element('g', { 'data-arm': armIndex + 1 });
+      element('use', { href: `#${id}`, 'clip-path': `url(#${clipId})` }, group);
+      const cups = [];
+      for (let cupIndex = index * cupCount / subdivisions; cupIndex < (index + 1) * cupCount / subdivisions; cupIndex++) {
+        cups.push({ index: cupIndex, node: element('use', { href: '#oct-sucker' }, group) });
+      }
+      return { envelope, group, cups };
+    });
+    return { bands, contour, shimmer, segments };
+  }
+
+  function round1(value) { return value.toFixed(1); }
+  function round(value) { return Math.round(value * 100) / 100; }
+  function precision(value) { return Math.round(value * 10000) / 10000; }
+  function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+  function xyz(a, b, fraction = 1) { return [a[0] + b[0] * fraction, a[1] + b[1] * fraction, a[2] + b[2] * fraction]; }
+  function minus(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function mix(a, b, fraction) { return xyz(a, minus(b, a), fraction); }
+  function normal(a) {
+    const length = Math.hypot(...a) || 1;
+    return [a[0] / length, a[1] / length, a[2] / length];
+  }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function lerp(a, b, fraction) { return a + (b - a) * fraction; }
+  function coordinate(point) { return `${round(point.x)} ${round(point.y)}`; }
+  function transformMatrix(x1, y1, x2, y2, x0, y0) { return `matrix(${precision(x1)} ${precision(y1)} ${precision(x2)} ${precision(y2)} ${round(x0)} ${round(y0)})`; }
+
+  function edge(points, start, end) {
+    const sign = end > start ? 1 : -1;
+    let data = '';
+    for (let index = start; index !== end; index += sign) {
+      const i1 = index + sign;
+      const previous = points[clamp(index - sign, 0, points.length - 1)];
+      const a = points[index];
+      const b = points[i1];
+      const next = points[clamp(index + 2 * sign, 0, points.length - 1)];
+      data += `C${round(a.x + (b.x - previous.x) / 6)} ${round(a.y + (b.y - previous.y) / 6)} ${round(b.x - (next.x - a.x) / 6)} ${round(b.y - (next.y - a.y) / 6)} ${coordinate(b)}`;
+    }
+    return data;
+  }
+
+  function orientation(points, index) {
+    const before = points[Math.max(0, index - 1)];
+    const after = points[Math.min(points.length - 1, index + 1)];
+    const dx = after.x - before.x;
+    const dy = after.y - before.y;
+    const norm = Math.hypot(dx, dy) || 1;
+    return { x: -dy / norm, y: dx / norm };
+  }
+
+  function updateCup(cup, arm, project) {
+    const terminal = cup.index === cupCount - 1;
+    const position = (terminal ? 1 : .11 + .83 * cup.index / (cupCount - 2)) * (arm.points.length - 1);
+    const index = Math.min(arm.points.length - 2, Math.floor(position));
+    const fractional = position - index;
+    const p0 = arm.points[index];
+    const p1 = arm.points[index + 1];
+    const center = mix(p0, p1, fractional);
+    const tangent = normal(mix(arm.tangents[index], arm.tangents[index + 1], fractional));
+    const middle = normal(mix(arm.normals[index], arm.normals[index + 1], fractional));
+    const side = normal(cross(tangent, middle));
+    const row = terminal ? 0 : cup.index % 2 ? .31 : -.31;
+    const outward = normal(xyz(middle, side, row));
+    const across = normal(cross(tangent, outward));
+    const radius = lerp(arm.radii[index], arm.radii[index + 1], fractional);
+    const socket = xyz(center, outward, radius);
+    const screen = project(socket);
+    const centerScreen = project(center);
+    const facing = (screen.d - centerScreen.d) / Math.max(radius, .00001);
+    const opacity = clamp((facing - .020) * 5.35, 0, 1);
+    if (opacity < .025) {
+      if (cup.node.getAttribute('visibility') !== 'hidden') cup.node.setAttribute('visibility', 'hidden');
+      return;
+    }
+    const r = radius * (.39 + .07 * cup.index / cupCount);
+    const u = project(xyz(socket, tangent, r * 1.09));
+    const v = project(xyz(socket, across, r));
+    if (cup.node.getAttribute('visibility') !== 'visible') cup.node.setAttribute('visibility', 'visible');
+    cup.node.setAttribute('opacity', round(.84 * opacity));
+    cup.node.setAttribute('transform', transformMatrix(u.x - screen.x, u.y - screen.y, v.x - screen.x, v.y - screen.y, screen.x, screen.y));
+  }
+
+  function skinShape(pointsA, pointsB, centers, axes, projectedRadii, span) {
+    const last = centers.length - 1;
+    const rootAxis = axes[0];
+    const tipAxis = axes[last];
+    const root = centers[0];
+    const tip = centers[last];
+    const r0 = projectedRadii[0] * span * 1.64;
+    const r1 = projectedRadii[last] * span * 1.48;
+    const nose = { x: tip.x + tipAxis.y * r1, y: tip.y - tipAxis.x * r1 };
+    const heel = { x: root.x - rootAxis.y * r0, y: root.y + rootAxis.x * r0 };
+    return `M${coordinate(pointsA[0])}${edge(pointsA, 0, last)}Q${coordinate(nose)} ${coordinate(pointsB[last])}${edge(pointsB, last, 0)}Q${coordinate(heel)} ${coordinate(pointsA[0])}Z`;
+  }
+
+  function offsetProjected(point, axis, radius, along = 0) {
+    return { x: point.x + axis.x * radius + axis.y * along, y: point.y + axis.y * radius - axis.x * along };
+  }
+
+  function drawTube(tube, arm, paint, project) {
+    const projected = arm.points.map(point => project(point));
+    const axes = projected.map((point, index) => orientation(projected, index));
+    const projectedRadii = projected.map((point, index) => arm.radii[index] * point.s);
+    const highlight = axes.map(axis => .36 * (-.46 * axis.x - .89 * axis.y));
+    const last = projected.length - 1;
+    const sleeveA = projected.map((point, index) => offsetProjected(point, axes[index], projectedRadii[index] + 2.2));
+    const sleeveB = projected.map((point, index) => offsetProjected(point, axes[index], -projectedRadii[index] - 2.2));
+
+    // All depth slices show the same continuous shell. Smooth sides and the
+    // material bands are defined once per arm, so joining angles never cut a
+    // line across the skin as the arm passes from a far to a near layer.
+    for (const band of tube.bands) {
+      const { span } = band;
+      const centers = projected.map((point, index) => offsetProjected(point, axes[index], projectedRadii[index] * highlight[index] * (1 - span)));
+      const upper = centers.map((point, index) => offsetProjected(point, axes[index], projectedRadii[index] * span));
+      const lower = centers.map((point, index) => offsetProjected(point, axes[index], -projectedRadii[index] * span));
+      const shape = skinShape(upper, lower, centers, axes, projectedRadii, span);
+      band.node.setAttribute('d', shape);
+      if (span === 1) tube.contour.setAttribute('d', shape);
+    }
+    const sheen = projected.map((point, index) => offsetProjected(point, axes[index], projectedRadii[index] * highlight[index] * .88));
+    tube.shimmer.setAttribute('d', `M${coordinate(sheen[2])}${edge(sheen, 2, last - 2)}`);
+
+    for (let index = 0; index < tube.segments.length; index++) {
+      const segment = tube.segments[index];
+      const from = Math.round(index * last / subdivisions);
+      const to = Math.round((index + 1) * last / subdivisions);
+      const mid = Math.floor((from + to) / 2);
+      const rootBleed = from === 0 ? projectedRadii[from] + 2 : 1.4;
+      const tipBleed = to === last ? projectedRadii[to] + 2 : 1.4;
+      const a = offsetProjected(sleeveA[from], axes[from], 0, -rootBleed);
+      const b = offsetProjected(sleeveA[to], axes[to], 0, tipBleed);
+      const c = offsetProjected(sleeveB[to], axes[to], 0, tipBleed);
+      const d = offsetProjected(sleeveB[from], axes[from], 0, -rootBleed);
+      const clip = `M${coordinate(a)}L${coordinate(sleeveA[from])}${edge(sleeveA, from, to)}L${coordinate(b)}L${coordinate(c)}L${coordinate(sleeveB[to])}${edge(sleeveB, to, from)}L${coordinate(d)}Z`;
+      segment.envelope.setAttribute('d', clip);
+      for (const cup of segment.cups) updateCup(cup, arm, project);
+      const depth = from === 0
+        ? projected[from].d - .033
+        : (projected[from].d + projected[to].d + projected[mid].d * 2) / 4;
+      paint.add(segment.group, depth);
+    }
+  }
+
+  function drawEye(eye, body, paint, project) {
+    const sign = eye.far ? -1 : 1;
+    const center = project(xyz(body.center, eye.far ? [.227, .082, -.111] : [.122, .053, .153]));
+    const peek = project(xyz(body.center, [0, .04, .10 * sign]));
+    const scale = center.s / artScale;
+    const ratio = eye.far ? .71 : 1;
+    const angle = (body.tilt ?? 0) * -.66;
+    eye.socket.setAttribute('transform', `translate(${round(center.x)} ${round(center.y)}) rotate(${round(angle * 180 / Math.PI)}) scale(${precision(scale * ratio)} ${precision(scale * ratio)})`);
+    eye.opening.setAttribute('transform', `scale(1 ${round(.075 + .925 * (body.blink ?? 1))})`);
+    const gaze = Number.isFinite(body.gaze) ? body.gaze : 0;
+    eye.pupil.setAttribute('transform', `translate(${round(2 * clamp(gaze, -1, 1))} ${round(-.55 * clamp(gaze, -1, 1))})`);
+    paint.add(eye.socket, eye.far ? Math.min(center.d, peek.d) : Math.max(center.d + .021, project(body.center).d + .149));
+  }
+
+  function create(defs) {
+    makeDefs(defs);
+    const { mantle, siphon } = makeMantle();
+    const eyes = [makeEye(true), makeEye(false)];
+    const tubes = tubePalettes.map((_, armIndex) => makeTube(defs, armIndex));
+    return {
+      draw(paint, project, state, pose) {
+        for (let index = 0; index < tubes.length; index++) drawTube(tubes[index], pose.arms[index], paint, project);
+        const body = pose.body;
+        const center = project(body.center);
+        const base = project(body.base);
+        const tilt = body.tilt ?? 0;
+        const width = (2 - (body.stretch ?? 1)) / artScale;
+        const x = project(xyz(body.center, [Math.cos(tilt), Math.sin(tilt), 0], width));
+        const yScale = 1 / 91;
+        mantle.setAttribute('transform', transformMatrix(x.x - center.x, x.y - center.y, (base.x - center.x) * yScale, (base.y - center.y) * yScale, center.x, center.y));
+        const pulse = .93 + .07 * Math.sin(state.t * 1.85);
+        siphon.setAttribute('transform', `translate(66 40) scale(1 ${round(pulse)}) translate(-66 -40)`);
+        paint.add(mantle, center.d + .135);
+        for (const eye of eyes) drawEye(eye, body, paint, project);
+      }
+    };
+  }
+
+  return { create };
+})();
+
+
+const Diagnostics = (() => {
+  const ns = 'http://www.w3.org/2000/svg';
+  const turn = Math.PI * 2;
+  const degrees = 180 / Math.PI;
+  const ink = '#101e27';
+  const paper = '#f5e4c6';
+  const secondary = '#9fb8b2';
+  const accent = '#f8b17d';
+  const armColors = ['#78d4d9', '#83d9a7', '#ffd371', '#ff9e80', '#b9b5fe', '#e7aae0', '#ffb992', '#cbd79b'];
+  const labels = ['Steer · far', 'Steer · near', 'Drive · far', 'Drive · near', 'Brace · far', 'Brace · near', 'Brake lever', 'Counterbalance'];
+  const add = (a, b, amount = 1) => [a[0] + b[0] * amount, a[1] + b[1] * amount, a[2] + b[2] * amount];
+  const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const magnitude = v => Math.hypot(...v);
+  const difference = (a, b) => magnitude(minus(a, b));
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (magnitude(a) * magnitude(b)))));
+  const wrap = n => ((n % turn) + turn) % turn;
+  const fixed = (n, digits = 1) => Number.isFinite(n) ? n.toFixed(digits) : '—';
+  const point = p => `${fixed(p.x)} ${fixed(p.y)}`;
+  const path = points => points.length ? `M${points.map(point).join('L')}` : '';
+  const lengthOf = points => points.slice(1).reduce((length, p, i) => length + difference(p, points[i]), 0);
+
+  function el(name, parent, attrs = {}, content) {
+    const node = document.createElementNS(ns, name);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    if (content !== undefined) node.textContent = content;
+    parent.appendChild(node);
+    return node;
+  }
+
+  function move(node, p) {
+    node.setAttribute('transform', `translate(${point(p)})`);
+  }
+
+  function show(node, visible) {
+    node.style.display = visible ? '' : 'none';
+  }
+
+  function outlinedText(parent, color) {
+    return el('text', parent, {
+      fill: color, stroke: ink, 'stroke-width': 3.5, 'paint-order': 'stroke fill',
+      'stroke-linejoin': 'round', 'font-weight': 700, 'font-size': 12,
+    });
+  }
+
+  function create(defs, overlay, position = [47, 150], panelRoot = overlay) {
+    const styles = { 'pointer-events': 'none', 'font-family': 'ui-monospace, monospace', 'aria-hidden': 'true' };
+    const graph = el('g', overlay, styles);
+    const rig = el('g', graph);
+    const contacts = el('g', graph);
+    const collisions = el('g', graph);
+    const panel = el('g', panelRoot, styles);
+    const hairline = '#3d5455';
+    el('rect', panel, { x: 0, y: 0, width: 300, height: 548, rx: 4, fill: ink, 'fill-opacity': .96, stroke: '#628073' });
+    el('path', panel, { d: 'M0 19V4Q0 0 4 0H63 M300 529V544Q300 548 296 548H237', fill: 'none', stroke: accent });
+    el('text', panel, { x: 18, y: 24, fill: accent, 'font-size': 9, 'letter-spacing': 2 }, 'KINEMATIC OBSERVATORY');
+    el('text', panel, { x: 18, y: 47, fill: paper, 'font-family': 'Georgia, serif', 'font-size': 22 }, 'Rider & drivetrain');
+    el('path', panel, { d: 'M18 62H282 M18 298H282 M18 510H282 M150 73V285', stroke: hairline, fill: 'none' });
+
+    function field(x, y, label) {
+      el('text', panel, { x, y, fill: secondary, 'font-size': 8.2, 'letter-spacing': .7 }, label);
+      return el('text', panel, { x, y: y + 15, fill: paper, 'font-size': 12 });
+    }
+
+    const columns = [
+      ['CRANK / PHASE', 'ROAD SPEED', 'CHAIN SPEED', 'REAR WHEEL Ω', 'FRAME LEAN', 'FAR GRIP (MM / °)', 'DISPLAY'],
+      ['DRIVE STATE', 'CADENCE', 'TEETH / RATIO', 'FRONT WHEEL Ω', 'CENTER OF MASS (M)', 'NEAR GRIP (MM / °)', 'SIM / SOLVE'],
+    ];
+    const fields = columns.map((labels, col) => labels.map((label, i) => field(18 + col * 146, 78 + i * 32, label)));
+    el('text', panel, { x: 18, y: 317, fill: accent, 'font-size': 8.3, 'letter-spacing': .75 }, 'ARM / CURRENT ROLE');
+    el('text', panel, { x: 282, y: 317, fill: secondary, 'font-size': 8.3, 'text-anchor': 'end' }, 'ΔL %    κ m⁻¹');
+    const rows = armColors.map((color, i) => {
+      const y = 340 + i * 19;
+      el('path', panel, { d: `M18 ${y + 6}H282`, stroke: hairline, opacity: .55 });
+      el('circle', panel, { cx: 22, cy: y - 4, r: 2.8, fill: color });
+      el('text', panel, { x: 33, y, fill: color, 'font-size': 10 }, String(i + 1).padStart(2, '0'));
+      const role = el('text', panel, { x: 54, y, fill: paper, 'font-size': 10 }, labels[i]);
+      const strain = el('text', panel, { x: 224, y, fill: paper, 'font-size': 10, 'text-anchor': 'end' });
+      const curvature = el('text', panel, { x: 282, y, fill: paper, 'font-size': 10, 'text-anchor': 'end' });
+      return { role, strain, curvature };
+    });
+    const supports = el('text', panel, { x: 18, y: 496, fill: secondary, 'font-size': 8.5 });
+    const verify = el('text', panel, { x: 18, y: 531, fill: accent, 'font-size': 10, 'letter-spacing': .25 });
+
+    const rigs = armColors.map((color, i) => {
+      const trace = el('path', rig, { fill: 'none', stroke: color, 'stroke-width': 1.3, opacity: .9 });
+      const joints = Array.from({ length: 9 }, (_, index) => el('circle', rig, {
+        r: index === 0 ? 3.2 : 1.7, fill: index === 0 ? color : ink, stroke: color, 'stroke-width': 1.1,
+      }));
+      const key = outlinedText(rig, color);
+      key.textContent = String(i + 1).padStart(2, '0');
+      const residual = el('path', contacts, { fill: 'none', stroke: color, 'stroke-width': 1.6 });
+      const actual = el('circle', contacts, { r: 2.45, fill: color, stroke: ink, 'stroke-width': .95 });
+      const target = el('path', contacts, { d: 'M0 -6L6 0L0 6L-6 0Z', fill: 'none', stroke: color, 'stroke-width': 1 });
+      return { trace, joints, key, residual, actual, target };
+    });
+    const callouts = ['FAR', 'NEAR'].map((label, i) => {
+      const axes = ['#fb9d80', '#f8d382', '#86ded9'].map(color => el('path', contacts, {
+        stroke: color, 'stroke-width': 1.45, fill: 'none', 'stroke-linecap': 'round',
+      }));
+      const axisLabels = ['X', 'Y', 'Z'].map((letter, idx) => {
+        const t = outlinedText(contacts, ['#fb9d80', '#f8d382', '#86ded9'][idx]);
+        t.textContent = letter;
+        t.setAttribute('font-size', '8');
+        return t;
+      });
+      const force = el('path', contacts, { fill: 'none', stroke: '#f6edca', 'stroke-width': 2 });
+      const tag = outlinedText(contacts, armColors[i + 2]);
+      tag.textContent = `PEDAL ${label}`;
+      tag.setAttribute('font-size', '8');
+      return { axes, axisLabels, force, tag };
+    });
+    const comGuide = el('path', rig, { fill: 'none', stroke: paper, 'stroke-dasharray': '3 4', 'stroke-width': 1 });
+    const comPoint = el('path', rig, { d: 'M-6 0H6 M0 -6V6 M4 0A4 4 0 1 1 -4 0A4 4 0 1 1 4 0', fill: ink, stroke: paper });
+    const comTag = outlinedText(rig, paper);
+    comTag.textContent = 'COM';
+    const anchors = Array.from({ length: 3 }, () => el('path', rig, { d: 'M-5 3L0 -5L5 3Z', fill: ink, stroke: '#f2dd89', 'stroke-width': 1.25 }));
+
+    const wheelProxies = Array.from({ length: 2 }, () => el('path', collisions, {
+      fill: 'none', stroke: '#a7e1c8', 'stroke-width': 1.15, 'stroke-dasharray': '4 4', opacity: .9,
+    }));
+    const tubeProxies = [];
+
+    function setPosition(x, y, scale = 1) {
+      panel.setAttribute('transform', `translate(${x} ${y}) scale(${scale})`);
+    }
+    setPosition(...position);
+
+    function draw({ state, geo, pose, project, fps, solveMs, simMs, validation, layers = {} }) {
+      const { arms, body, proxies } = pose;
+      const limits = Drive.constants;
+      const p = geo.pedals;
+      const com = body.com || pose.com || body.center;
+      const phase = wrap(p[1].angle - p[0].angle) * degrees;
+      const stateLabel = state.brake > .04 ? 'BRAKING' : state.driveEngaged ? 'ENGAGED' : state.speed > .03 ? 'FREEWHEEL' : 'REST';
+      const contactString = ({ metrics }) => `${fixed(metrics.positionError * 1000, 2)} / ${fixed(metrics.directionError * degrees, 2)}°`;
+      const values = [
+        [`${fixed(wrap(state.crank) * degrees)}° / ${fixed(phase)}°`, `${fixed(state.speed * 3.6)} km/h`,
+          `${fixed(state.chainSpeed, 2)} m/s`, `${fixed(state.rearOmega)} rad/s`, `${fixed(state.roll * degrees)}°`,
+          contactString(arms[2]), `${fixed(fps, 0)} fps`],
+        [state.driveEngaged && state.brake < .04 ? `${stateLabel} · ${fixed(state.drivePower, 0)} W` : stateLabel,
+          `${fixed(state.cadence)} rpm`, `${limits.ringTeeth}:${limits.cogTeeth} / ${fixed(limits.ratio, 3)}`,
+          `${fixed(state.frontOmega)} rad/s`, `${com.map(v => fixed(v, 2)).join('  ')}`,
+          contactString(arms[3]), `${fixed(simMs, 2)} / ${fixed(solveMs, 2)} ms`],
+      ];
+      fields.forEach((column, i) => column.forEach((node, j) => { node.textContent = values[i][j]; }));
+      arms.forEach((arm, i) => {
+        const { length, restLength, curvature } = arm.metrics;
+        const strain = 100 * (length / restLength - 1);
+        rows[i].strain.textContent = `${strain >= 0 ? '+' : ''}${fixed(strain)}`;
+        rows[i].curvature.textContent = fixed(curvature);
+      });
+      const gaps = [pose.metrics.wheelClearance, pose.metrics.frameClearance, pose.metrics.pairClearance];
+      const [wheelGap, frameGap, armGap] = gaps.map(gap => fixed(gap * 1000, 0));
+      supports.textContent = `GAP MM   WHEELS ${wheelGap}   FRAME ${frameGap}   ARMS ${armGap}`;
+      supports.setAttribute('fill', Math.min(...gaps) < 0 ? '#ffb091' : secondary);
+      if (validation === 'running') {
+        verify.textContent = 'MEASURING SWEEP AND REPLAY…';
+        verify.setAttribute('fill', accent);
+      } else if (validation && typeof validation === 'object') {
+        verify.textContent = `${validation.pass ? 'VERIFIED' : 'REVIEW'}  ${validation.passed}/${validation.total}  ·  ${validation.samples} ANGLES`;
+        verify.setAttribute('fill', validation.pass ? '#93d4af' : '#ffb091');
+      } else {
+        verify.textContent = 'DRIVETRAIN / SPATIAL CHECKS';
+        verify.setAttribute('fill', accent);
+      }
+      show(rig, layers.rig !== false);
+      show(contacts, layers.targets !== false);
+      show(collisions, Boolean(layers.collision));
+      if (layers.rig !== false || layers.targets !== false) arms.forEach((arm, i) => {
+        const nodes = rigs[i];
+        if (layers.rig !== false) {
+          const projected = arm.points.map(project);
+          nodes.trace.setAttribute('d', path(projected));
+          nodes.joints.forEach((node, j) => {
+            const projectedJoint = projected[Math.round(j * (projected.length - 1) / (nodes.joints.length - 1))];
+            node.setAttribute('cx', projectedJoint.x);
+            node.setAttribute('cy', projectedJoint.y);
+          });
+          const labelAt = projected[Math.floor((projected.length - 1) * ([.7, .6, .76, .84, .67, .71, .74, .88][i]))];
+          move(nodes.key, { x: labelAt.x + [-12, 7, -17, 8, -14, 7, 7, -15][i], y: labelAt.y + [-5, 10, 13, 11, -5, 11, -6, -3][i] });
+        }
+        if (layers.targets !== false) {
+          const real = project(arm.actual);
+          const aim = project(arm.target);
+          nodes.residual.setAttribute('d', path([aim, real]));
+          move(nodes.actual, real);
+          move(nodes.target, aim);
+        }
+      });
+      if (layers.rig !== false) {
+        const center = project(com);
+        move(comPoint, center);
+        move(comTag, { x: center.x + 8, y: center.y - 7 });
+        comGuide.setAttribute('d', path([center, project([com[0], 0, com[2]])]));
+        [geo.saddle, ...geo.supports].forEach((p, i) => move(anchors[i], project(p)));
+      }
+      if (layers.targets !== false) p.forEach((pedal, i) => {
+        const tag = callouts[i];
+        const origin = project(pedal.contact);
+        [pedal.forward, pedal.normal, pedal.lateral].forEach((axis, j) => {
+          const end = project(add(pedal.contact, axis, .095));
+          tag.axes[j].setAttribute('d', path([origin, end]));
+          move(tag.axisLabels[j], { x: end.x + 2, y: end.y - 2 });
+        });
+        const forceLength = Math.min(.14, pedal.force * .0006);
+        if (forceLength > .015) {
+          const a = project(add(pedal.contact, pedal.lateral, i ? .039 : -.039));
+          const b = project(add(add(pedal.contact, pedal.lateral, i ? .039 : -.039), pedal.forceDir, forceLength));
+          const angle = Math.atan2(b.y - a.y, b.x - a.x);
+          const barb = direction => ({ x: b.x - 6 * Math.cos(angle + direction * .48), y: b.y - 6 * Math.sin(angle + direction * .48) });
+          tag.force.setAttribute('d', path([a, b]) + path([barb(-1), b, barb(1)]));
+        } else tag.force.setAttribute('d', '');
+        move(tag.tag, { x: origin.x + (i ? 8 : -57), y: origin.y + 14 });
+      });
+      if (layers.collision && proxies) {
+        proxies.wheels.forEach(({ center, forward, up, lateral, radius, halfWidth }, i) => {
+          const arc = offset => {
+            const plane = add(center, lateral, offset);
+            return path(Array.from({ length: 33 }, (_, j) => {
+              const phase = j * turn / 32;
+              return project(add(add(plane, forward, Math.cos(phase) * radius), up, Math.sin(phase) * radius));
+            })) + 'Z';
+          };
+          wheelProxies[i].setAttribute('d', arc(-halfWidth) + arc(halfWidth));
+        });
+        proxies.tubes.forEach(({ a, b, radius }, i) => {
+          if (!tubeProxies[i]) tubeProxies[i] = el('path', collisions, {
+            'stroke-linecap': 'round', 'stroke-opacity': .32, stroke: '#e3be85', fill: 'none',
+          });
+          const ap = project(a);
+          const bp = project(b);
+          tubeProxies[i].setAttribute('d', path([ap, bp]));
+          tubeProxies[i].setAttribute('stroke-width', (ap.s + bp.s) * radius);
+        });
+      }
+    }
+
+    return { draw, setPosition };
+  }
+
+  const tolerances = {
+    phase: 1e-9,
+    transmission: 2e-7,
+    linkStep: .00065,
+    lineSpeed: .0002,
+    rolling: 2e-8,
+    coupling: .04,
+    grip: .0005,
+    gripAngle: .025,
+    platformPenetration: .001,
+    neckDistance: .32,
+    rootJump: .006,
+    strain: .14,
+    curvature: 140,
+    halfDegreeTravel: .013,
+    maxStep: .105,
+    loopSeam: 1e-6,
+    wheelPenetration: .003,
+    softPenetration: .005,
+  };
+
+  function wheelClearance(wheel, p, r) {
+    const local = minus(p, wheel.center);
+    const side = Math.abs(dot(local, wheel.lateral)) - wheel.halfWidth;
+    const rim = Math.hypot(dot(local, wheel.forward), dot(local, wheel.up)) - wheel.radius;
+    return Math.hypot(Math.max(0, side), Math.max(0, rim)) + Math.min(0, Math.max(side, rim)) - r;
+  }
+
+  const yieldTurn = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  async function validate() {
+    const begin = performance.now();
+    const C = Drive.constants;
+    const SAMPLES = 720;
+    const phaseState = Drive.create();
+    const metrics = {
+      phase: 0, transmission: 0, pocketPhase: 0, torque: 0, linkStep: 0, linkSeam: 0, lineSpeed: 0,
+      rolling: 0, trajectory: 0, steering: 0, coupling: 0, activeSteps: 0, grip: 0, pedalGrip: 0, gripAngle: 0,
+      suctionAngle: 0, platformGap: Infinity, neckDistance: 0, strain: 0, curvature: 0, halfDegreeTravel: 0,
+      maxStep: 0, rootJump: 0, loopSeam: 0, wheelClearance: Infinity, frameClearance: Infinity, pairClearance: Infinity,
+      identity: true, poseSamples: 0, leftFlipSpan: 0, rightFlipSpan: 0,
+    };
+    const observedFlip = [[Infinity, -Infinity], [Infinity, -Infinity]];
+    const foundIds = new Set();
+
+    function comparePoses(a, b) {
+      let error = 0;
+      for (let arm = 0; arm < a.arms.length; arm++) {
+        const aPoints = a.arms[arm].points;
+        const bPoints = b.arms[arm].points;
+        for (let j = 0; j < aPoints.length; j++) error = Math.max(error, difference(aPoints[j], bPoints[j]));
+      }
+      return error;
+    }
+
+    function checkPose(geo, pose) {
+      metrics.poseSamples++;
+      const { arms, body, proxies, metrics: proxyMetrics } = pose;
+      const ids = arms.map(arm => arm.id);
+      metrics.identity &&= arms.length === 8 && new Set(ids).size === 8 && ids.every((id, i) => id === i + 1);
+      arms.forEach((arm, i) => {
+        foundIds.add(arm.id);
+        const coordinates = arm.points;
+        const tip = coordinates.at(-1);
+        const belly = arm.normals.at(-1);
+        const surface = arm.id === 8 ? tip : add(tip, belly, arm.radii.at(-1));
+        metrics.grip = Math.max(metrics.grip, difference(arm.actual, arm.target), difference(arm.actual, surface));
+        metrics.neckDistance = Math.max(metrics.neckDistance, difference(coordinates[0], body.base));
+        metrics.strain = Math.max(metrics.strain, Math.abs(lengthOf(coordinates) / arm.metrics.restLength - 1));
+        metrics.curvature = Math.max(metrics.curvature, arm.metrics.curvature);
+        for (const wheel of proxies.wheels) {
+          for (let j = 0; j < coordinates.length; j++) {
+            metrics.wheelClearance = Math.min(metrics.wheelClearance, wheelClearance(wheel, coordinates[j], arm.radii[j]));
+            if (j > 0) {
+              const middle = add(coordinates[j - 1], minus(coordinates[j], coordinates[j - 1]), .5);
+              const radius = (arm.radii[j] + arm.radii[j - 1]) / 2;
+              metrics.wheelClearance = Math.min(metrics.wheelClearance, wheelClearance(wheel, middle, radius));
+            }
+          }
+        }
+        if (i === 2 || i === 3) {
+          const pedal = geo.pedals[i - 2];
+          metrics.pedalGrip = Math.max(metrics.pedalGrip, difference(surface, pedal.contact));
+          metrics.gripAngle = Math.max(metrics.gripAngle, angle(arm.direction, pedal.forward));
+          metrics.suctionAngle = Math.max(metrics.suctionAngle, angle(belly, pedal.suction));
+          coordinates.forEach((point, j) => {
+            const delta = minus(point, pedal.center);
+            const dx = Math.abs(dot(delta, pedal.forward)) - pedal.halfLength;
+            const dy = Math.abs(dot(delta, pedal.normal)) - pedal.halfThickness;
+            const dz = Math.abs(dot(delta, pedal.lateral)) - pedal.halfWidth;
+            const outside = Math.hypot(Math.max(0, dx), Math.max(0, dy), Math.max(0, dz));
+            const inside = Math.min(0, Math.max(dx, dy, dz));
+            metrics.platformGap = Math.min(metrics.platformGap, outside + inside - arm.radii[j]);
+          });
+        }
+      });
+      metrics.frameClearance = Math.min(metrics.frameClearance, proxyMetrics.frameClearance);
+      metrics.pairClearance = Math.min(metrics.pairClearance, proxyMetrics.pairClearance);
+      metrics.phase = Math.max(metrics.phase, Math.abs(wrap(geo.pedals[1].angle - geo.pedals[0].angle) - Math.PI));
+    }
+
+    let firstPose;
+    let previousPose;
+    let lastLinks;
+    let firstLinks;
+    let priorChain;
+    let priorCog;
+    for (let i = 0; i <= SAMPLES; i++) {
+      const phase = i * turn / SAMPLES;
+      Drive.setCrank(phaseState, phase);
+      const geo = Drive.geometry(phaseState);
+      const pose = Arms.solve(phaseState, geo);
+      checkPose(geo, pose);
+      geo.pedals.forEach((pedal, index) => {
+        observedFlip[index][0] = Math.min(observedFlip[index][0], pedal.flip);
+        observedFlip[index][1] = Math.max(observedFlip[index][1], pedal.flip);
+      });
+      const links = Array.from({ length: C.chainLinks }, (_, j) => Drive.chainAt(phaseState.chainTravel + j * C.chainPitch));
+      links.forEach((link, j) => {
+        const s = ((phaseState.chainTravel + j * C.chainPitch) % C.chainLength + C.chainLength) % C.chainLength;
+        const ringWrap = s > C.tangentLength && s < C.tangentLength + C.ringArc;
+        const cogWrap = s > 2 * C.tangentLength + C.ringArc;
+        if (ringWrap || cogWrap) {
+          const center = ringWrap ? C.bottom : C.rear;
+          const period = turn / (ringWrap ? C.ringTeeth : C.cogTeeth);
+          const expected = ringWrap ? C.ringPocketPhase - phaseState.crank : C.cogPocketPhase - phaseState.cogAngle;
+          const at = Math.atan2(link[1] - center[1], link[0] - center[0]);
+          const error = (at - expected) / period;
+          metrics.pocketPhase = Math.max(metrics.pocketPhase, Math.abs(error - Math.round(error)) * period);
+        }
+      });
+      if (previousPose) {
+        metrics.halfDegreeTravel = Math.max(metrics.halfDegreeTravel, comparePoses(previousPose, pose));
+        const chainDelta = phaseState.chainTravel - priorChain;
+        const cogDelta = phaseState.cogAngle - priorCog;
+        metrics.transmission = Math.max(metrics.transmission, Math.abs(chainDelta - C.ringRadius * turn / SAMPLES),
+          Math.abs(cogDelta - (turn / SAMPLES) * C.ringTeeth / C.cogTeeth));
+        for (let j = 0; j < links.length; j++) {
+          metrics.linkStep = Math.max(metrics.linkStep, difference(links[j], lastLinks[j]) - Math.abs(chainDelta));
+        }
+      } else {
+        firstPose = pose;
+        firstLinks = links;
+      }
+      if (i === SAMPLES) {
+        metrics.loopSeam = comparePoses(firstPose, pose);
+        const indexAdvance = C.ringTeeth % C.chainLinks;
+        links.forEach((link, j) => {
+          const atStart = firstLinks[(j + indexAdvance) % C.chainLinks];
+          metrics.linkSeam = Math.max(metrics.linkSeam, difference(link, atStart));
+        });
+      }
+      previousPose = pose;
+      lastLinks = links;
+      priorChain = phaseState.chainTravel;
+      priorCog = phaseState.cogAngle;
+      if (i && i % 120 === 0) await yieldTurn();
+    }
+
+    metrics.leftFlipSpan = observedFlip[0][1] - observedFlip[0][0];
+    metrics.rightFlipSpan = observedFlip[1][1] - observedFlip[1][0];
+
+    const dt = FixedClock.step;
+    const resting = { pedal: 0, speed: 0, steer: 0, brake: 0 };
+    function commands(t) {
+      if (t < 1) return resting;
+      if (t < 4) return { pedal: .3, speed: .25, steer: 0, brake: 0 };
+      if (t < 9.5) return {
+        pedal: .95, speed: .88,
+        steer: t > 7.65 ? .83 : t > 5.85 ? -.75 : 0, brake: 0,
+      };
+      if (t < 12.5) return { pedal: 0, speed: .88, steer: 0, brake: 0 };
+      if (t < 15) return { pedal: .74, speed: .78, steer: -.55, brake: 1 };
+      if (t < 16) return { pedal: 0, speed: 0, steer: 0, brake: 1 };
+      return { pedal: .75 + .2 * Math.sin(t), speed: .68, steer: .62 * Math.sin(t * 1.2), brake: 0 };
+    }
+
+    const replay = Drive.create();
+    const marks = {};
+    let left = Infinity;
+    let right = -Infinity;
+    let rough = 0;
+    let terrainMin = Infinity;
+    let terrainMax = -Infinity;
+    let finite = true;
+    let priorPose;
+    let usedFreewheel = false;
+    let turnLeanError = 0;
+    for (let i = 0; i < 24 / dt; i++) {
+      const t = i * dt;
+      const before = {
+        rearAngle: replay.rearAngle, frontAngle: replay.frontAngle,
+        distance: replay.distance, frontTravel: replay.frontTravel,
+        crank: replay.crank, chainTravel: replay.chainTravel, cogAngle: replay.cogAngle,
+        terrain: replay.terrain, steer: replay.steer, yaw: replay.yaw, x: replay.x, z: replay.z,
+      };
+      Drive.step(replay, commands(t), dt);
+      const rearAdv = (replay.rearAngle - before.rearAngle) * C.wheelRadius;
+      const frontAdv = (replay.frontAngle - before.frontAngle) * C.wheelRadius;
+      const pathRear = replay.distance - before.distance;
+      const pathFront = replay.frontTravel - before.frontTravel;
+      metrics.rolling = Math.max(metrics.rolling, Math.abs(rearAdv - pathRear), Math.abs(frontAdv - pathFront));
+      const halfYaw = (replay.yaw - before.yaw) * .5;
+      const steeredPath = pathFront * Math.cos((replay.steer + before.steer) * .5);
+      const measuredChord = Math.hypot(replay.x - before.x, replay.z - before.z);
+      const expectedChord = pathRear * (Math.abs(halfYaw) < 1e-7 ? 1 : Math.sin(halfYaw) / halfYaw);
+      metrics.trajectory = Math.max(metrics.trajectory, Math.abs(steeredPath - pathRear), Math.abs(measuredChord - expectedChord));
+      const forwardDelta = replay.crank - before.crank;
+      const linkDelta = replay.chainTravel - before.chainTravel;
+      metrics.transmission = Math.max(metrics.transmission, Math.abs(linkDelta - forwardDelta * C.ringRadius),
+        Math.abs(replay.cogAngle - before.cogAngle - forwardDelta * C.ringTeeth / C.cogTeeth));
+      metrics.lineSpeed = Math.max(metrics.lineSpeed, Math.abs(replay.chainSpeed - replay.crankOmega * C.ringRadius));
+      if (replay.driveEngaged && i > 1 && pathRear > .00005) {
+        metrics.activeSteps++;
+        metrics.coupling = Math.max(metrics.coupling, Math.abs(replay.rearOmega - replay.crankOmega * C.ratio));
+      }
+      if (!replay.driveEngaged && t > 10.2 && t < 12.4 && replay.rearOmega > replay.crankOmega * C.ratio + .2) {
+        usedFreewheel = true;
+      }
+      if (i % 4 === 0) {
+        const g = Drive.geometry(replay);
+        const pose = Arms.solve(replay, g);
+        checkPose(g, pose);
+        metrics.torque = Math.max(metrics.torque, Math.abs(g.pedals.reduce((sum, pedal) => sum + pedal.force, 0) * C.crankRadius - replay.driveTorque));
+        metrics.steering = Math.max(metrics.steering, Math.abs(Math.atan2(-g.frontLateral[0], g.frontLateral[2]) - replay.steer));
+        if (priorPose) {
+          metrics.maxStep = Math.max(metrics.maxStep, comparePoses(priorPose, pose));
+          for (let j = 0; j < pose.arms.length; j++) {
+            metrics.rootJump = Math.max(metrics.rootJump, difference(priorPose.arms[j].points[0], pose.arms[j].points[0]));
+          }
+        }
+        priorPose = pose;
+      }
+      if (t > 6.4 && t < 7.6) left = Math.min(left, replay.curvature);
+      if (t > 8.2 && t < 9.45) right = Math.max(right, replay.curvature);
+      if (t > 6.6 && t < 7.4 || t > 8.5 && t < 9.4) {
+        const ideal = Math.atan(replay.speed * replay.speed * replay.curvature / 9.81);
+        if (Number.isFinite(ideal)) turnLeanError = Math.max(turnLeanError, Math.max(0, Math.min(.55, Math.abs(ideal)) - Math.abs(replay.roll)));
+      }
+      terrainMin = Math.min(terrainMin, replay.terrain);
+      terrainMax = Math.max(terrainMax, replay.terrain);
+      rough = Math.max(rough, Math.abs(replay.terrain - before.terrain));
+      finite &&= [replay.x, replay.z, replay.speed, replay.pitch, replay.roll, replay.cadence, replay.yaw].every(Number.isFinite);
+      if ((i + 1) % 120 === 0) {
+        marks[(i + 1) / 120] = { speed: replay.speed, rpm: replay.cadence, roll: replay.roll, yaw: replay.yaw };
+      }
+      if (i && i % 480 === 0) await yieldTurn();
+    }
+
+    // Exercise the same elapsed-time accumulator as the artwork. The schedule
+    // of control changes is fixed by simulation time, independently of painting.
+    function regroup(frameTicks, steps) {
+      const state = Drive.create();
+      let tick = 0;
+      let accumulator = 0;
+      for (let frame = 0; tick < steps; frame++) {
+        const elapsed = frameTicks[frame % frameTicks.length] * dt;
+        accumulator = FixedClock.advance(accumulator, elapsed, 1, () => {
+          if (tick < steps) Drive.step(state, commands(tick++ * dt), dt);
+        });
+      }
+      return state;
+    }
+
+    const even = regroup([2], 2880);
+    const uneven = regroup([1, 4, 9, 17, 0, 2, 13], 2880);
+    const replayDrift = Math.max(...['distance', 'x', 'z', 'speed', 'crank', 'rearAngle', 'frontAngle', 'roll', 'yaw']
+      .map(key => Math.abs(even[key] - uneven[key])));
+    let resumeTicks = 0;
+    FixedClock.advance(0, 3, 1, () => { resumeTicks++; });
+    Object.assign(metrics, {
+      left, right, terrainMin, terrainMax, rough, marks, turnLeanError, replayDrift, resumeTicks,
+      usedFreewheel, renderedIds: [...foundIds].sort((a, b) => a - b),
+    });
+
+    const checks = [];
+    const record = (name, pass, observed, limit) => checks.push({ name, pass: Boolean(pass), observed, limit });
+    const upper = (name, observed, limit) => record(name, Number.isFinite(observed) && observed <= limit, observed, limit);
+    upper('Opposed crank phase (rad)', metrics.phase, tolerances.phase);
+    upper('Tooth / cog phase consistency', metrics.transmission, tolerances.transmission);
+    upper('Roller / tooth-pocket phase (rad)', metrics.pocketPhase, tolerances.transmission);
+    upper('Chain excess link displacement (m)', metrics.linkStep, tolerances.linkStep);
+    upper('Closed loop link handoff (m)', metrics.linkSeam, tolerances.linkStep);
+    upper('Chain vs crank line speed (m/s)', metrics.lineSpeed, tolerances.lineSpeed);
+    upper('Longitudinal wheel slip (m/tick)', metrics.rolling, tolerances.rolling);
+    upper('Turn path vs wheel travel (m/tick)', metrics.trajectory, tolerances.rolling);
+    upper('Front fork bearing mismatch (rad)', metrics.steering, 1e-9);
+    upper('Pedal contribution / crank torque mismatch (Nm)', metrics.torque, tolerances.transmission);
+    record('Clutched wheel / crank rate (rad/s)', metrics.activeSteps > 100 && metrics.coupling <= tolerances.coupling, metrics.coupling, tolerances.coupling);
+    record('Independent pedal rotations (rad)', Math.min(metrics.leftFlipSpan, metrics.rightFlipSpan) > .28,
+      [metrics.leftFlipSpan, metrics.rightFlipSpan], 'both >0.28 rad');
+    record('Eight persistent arm identities', metrics.identity && foundIds.size === 8, metrics.renderedIds, '1–8 in each solve');
+    upper('Arm root distance from seated body (m)', metrics.neckDistance, tolerances.neckDistance);
+    upper('Arm root displacement per 1/30 s (m)', metrics.rootJump, tolerances.rootJump);
+    upper('Arc length strain', metrics.strain, tolerances.strain);
+    upper('Local discrete curvature (m⁻¹)', metrics.curvature, tolerances.curvature);
+    upper('Solved arm surface / target error (m)', metrics.grip, tolerances.grip);
+    upper('Pad / sucker contact mismatch (m)', metrics.pedalGrip, tolerances.grip);
+    upper('Pad / grip tangent mismatch (rad)', metrics.gripAngle, tolerances.gripAngle);
+    upper('Sucker / pad normal mismatch (rad)', metrics.suctionAngle, tolerances.gripAngle);
+    record('Signed pedal pad clearance (m)', metrics.platformGap >= -tolerances.platformPenetration, metrics.platformGap, '≥ -0.001');
+    upper('Half-degree arm displacement (m)', metrics.halfDegreeTravel, tolerances.halfDegreeTravel);
+    upper('Dynamic arm travel per 1/30 s (m)', metrics.maxStep, tolerances.maxStep);
+    upper('Crank cycle seam (m)', metrics.loopSeam, tolerances.loopSeam);
+    record('Signed wheel clearance (m)', Number.isFinite(metrics.wheelClearance) && metrics.wheelClearance >= -tolerances.wheelPenetration,
+      metrics.wheelClearance, `≥ ${-tolerances.wheelPenetration}`);
+    record('Signed frame and chain clearance (m)', Number.isFinite(metrics.frameClearance) && metrics.frameClearance >= -tolerances.wheelPenetration,
+      metrics.frameClearance, `≥ ${-tolerances.wheelPenetration}`);
+    record('Signed arm-envelope clearance (m)', Number.isFinite(metrics.pairClearance) && metrics.pairClearance >= -tolerances.softPenetration,
+      metrics.pairClearance, `≥ ${-tolerances.softPenetration}`);
+    record('Rest and low-speed launch', marks[1].speed < .01 && marks[4].speed > .25, [marks[1].speed, marks[4].speed], '<.01 then >.25 m/s');
+    record('High versus low cadence', marks[9].rpm > marks[4].rpm + 8 && marks[9].speed > marks[4].speed + 1,
+      [marks[4].rpm, marks[9].rpm, marks[4].speed, marks[9].speed], '+8 rpm, +1 m/s');
+    record('Coast / freewheel / stop', usedFreewheel && marks[12].speed > .3 && marks[12].speed < marks[9].speed && marks[16].speed < .04,
+      [usedFreewheel, marks[9].speed, marks[12].speed, marks[16].speed], 'freewheel, deceleration, stop');
+    record('Opposite turn curvature and lean', left < -.01 && right > .01 && turnLeanError < .21,
+      [left, right, turnLeanError], 'signed curvature, lean lag <0.21 rad');
+    record('Road perturbation', terrainMax - terrainMin > .006 && rough > .00001, [terrainMin, terrainMax, rough], 'range >6 mm, moving');
+    record('Simultaneous inputs stay finite', finite && marks[24].speed > .25, [finite, marks[24].speed], 'finite and restart >.25 m/s');
+    upper('Irregular tick grouping replay drift', replayDrift, 1e-10);
+    record('Suspended-frame time clamp', resumeTicks > 0 && resumeTicks <= 10, resumeTicks, '1–10 ticks after 3 s gap');
+
+    const passed = checks.filter(check => check.pass).length;
+    return {
+      pass: passed === checks.length,
+      passed, total: checks.length, samples: SAMPLES, checks, metrics,
+      durationMs: performance.now() - begin,
+    };
+  }
+
+  return { create, validate, tolerances };
+})();
+
+
+const FixedClock = {
+  step: 1 / 120,
+  maxFrame: .08,
+  advance(accumulator, elapsed, rate, tick) {
+    accumulator += Math.max(0, Math.min(elapsed, this.maxFrame)) * rate;
+    while (accumulator + 1e-12 >= this.step) {
+      tick(this.step);
+      accumulator -= this.step;
+    }
+    return Math.max(0, accumulator);
+  }
+};
+
+const Display = (() => {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("exhibition");
+  const get = id => document.getElementById(id);
+  function element(tag, attrs, parent, content) {
+    const node = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+    if (content !== undefined) node.textContent = content;
+    if (parent) parent.append(node);
+    return node;
+  }
+  function set(node, attrs) {
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  }
+  function write(node, value) {
+    if (node.textContent !== value) node.textContent = value;
+  }
+  const icons = {
+    play: "M3 2l11 6-11 6Z",
+    pause: "M4 2v12m7-12v12",
+    coast: "M1 6c4 0 4-3 8-3 2 0 3 1 4 2M1 11c4 0 4-3 8-3 3 0 4 2 7 2",
+    camera: "M1 5l3-3h7l2 3h2v9H1ZM11 9a3 3 0 1 0-6 0 3 3 0 1 0 6 0Z",
+    reset: "M3 6a6 6 0 1 1 0 5M3 2v4h4",
+    step: "M2 3l8 5-8 5ZM13 3v10",
+    check: "M1 8l4 4 9-9"
+  };
+  function button(parent, label, width, callback, options = {}) {
+    const height = options.height || 34;
+    const node = element("g", { role: "button", tabindex: "0", class: "control-button", "aria-label": options.aria || label }, parent);
+    if (options.id) node.id = options.id;
+    element("rect", { width, height, rx: 2, class: "button-surface" }, node);
+    element("rect", { x: -3, y: -3, width: width + 6, height: height + 6, rx: 4, class: "focus-ring" }, node);
+    let icon;
+    if (options.icon) {
+      icon = element("path", { d: icons[options.icon], transform: `translate(10 ${(height-16)/2})`, fill: "none",
+        stroke: "#f4dec1", "stroke-width": "1.25", "stroke-linecap": "round", "stroke-linejoin": "round",
+        class: "button-icon", "pointer-events": "none" }, node);
+    }
+    const text = element("text", { x: options.icon ? 32 : width / 2,
+      y: height / 2 + 4, "text-anchor": options.icon ? "start" : "middle",
+      class: "button-label paper", "pointer-events": "none" }, node, label);
+    function activate() { if (node.getAttribute("aria-disabled") !== "true") callback(); }
+    node.addEventListener("click", activate);
+    node.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      event.stopPropagation();
+      activate();
+    });
+    return {
+      node,
+      move: (x, y) => node.setAttribute("transform", `translate(${x} ${y})`),
+      pressed: on => node.setAttribute("aria-pressed", on),
+      disabled: on => {
+        node.setAttribute("aria-disabled", on);
+        node.setAttribute("tabindex", on ? "-1" : "0");
+      },
+      label(next, nextIcon) {
+        write(text, next);
+        node.setAttribute("aria-label", next);
+        if (icon && nextIcon) icon.setAttribute("d", icons[nextIcon]);
+      }
+    };
+  }
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  function slider(parent, spec, onChange) {
+    const { name, key, min, max, step = .025, format, center = false } = spec;
+    const node = element("g", { id: key + "-control", role: "slider", tabindex: "0", "aria-label": name,
+      "aria-valuemin": min, "aria-valuemax": max }, parent);
+    const hit = element("rect", { x: -7, y: -15, width: 170, height: 72, fill: "transparent" }, node);
+    const focus = element("rect", { x: -7, y: -15, width: 170, height: 63, rx: 3, class: "focus-ring" }, node);
+    const caption = element("text", { x: 0, y: 0, class: "micro paper", "font-size": 11 }, node, name);
+    const valueLabel = element("text", { x: 160, y: 0, class: "micro accent", "text-anchor": "end" }, node);
+    const track = element("line", { x1: 0, x2: 160, y1: 24, y2: 24, stroke: "#6f8480", "stroke-width": "2" }, node);
+    const fill = element("line", { x1: 0, x2: 0, y1: 24, y2: 24, stroke: "#ec9479", "stroke-width": "2.5" }, node);
+    const ticks = element("path", { stroke: "#64817c", "stroke-width": ".8", fill: "none" }, node);
+    const thumb = element("circle", { cx: 0, cy: 24, r: 5.4, fill: "#edd8ae", stroke: "#182b31", "stroke-width": 1 }, node);
+    let width = 160, value = min, pointer = null;
+    function reflect(next) {
+      value = clamp(next, min, max);
+      const x = width * (value - min) / (max - min);
+      set(fill, { x1: center ? width / 2 : 0, x2: x });
+      thumb.setAttribute("cx", x);
+      set(node, { "aria-valuenow": Number(value.toFixed(3)), "aria-valuetext": format(value) });
+      write(valueLabel, format(value));
+    }
+    function input(next) {
+      reflect(next);
+      onChange(value);
+    }
+    function fromPointer(event) {
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(node.getScreenCTM().inverse());
+      input(min + (max - min) * clamp(point.x / width, 0, 1));
+    }
+    node.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || pointer !== null) return;
+      event.preventDefault();
+      pointer = event.pointerId;
+      node.focus();
+      node.setPointerCapture(pointer);
+      fromPointer(event);
+    });
+    node.addEventListener("pointermove", event => { if (event.pointerId === pointer) fromPointer(event); });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      node.addEventListener(type, event => { if (event.pointerId === pointer) pointer = null; });
+    }
+    node.addEventListener("keydown", event => {
+      const increments = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step,
+        PageUp: step * 5, PageDown: -step * 5, Home: min - value, End: max - value };
+      if (!(event.key in increments)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      input(value + increments[event.key]);
+    });
+    return {
+      reflect,
+      layout(x, y, nextWidth, mobile) {
+        width = nextWidth;
+        set(node, { transform: `translate(${x} ${y})` });
+        set(hit, { width: width + 14, height: mobile ? 69 : 59 });
+        set(focus, { width: width + 14 });
+        track.setAttribute("x2", width);
+        valueLabel.setAttribute("x", width);
+        const tickPath = Array.from({ length: 9 }, (_, i) => {
+          const height = i % 4 === 0 ? 5 : 3;
+          return `M${i * width / 8} 33v${height}`;
+        });
+        ticks.setAttribute("d", tickPath.join(""));
+        for (const text of [caption, valueLabel]) text.style.fontSize = mobile ? "17px" : "11px";
+        reflect(value);
+      }
+    };
+  }
+  return { svg, get, element, set, write, button, slider, clamp };
+})();
+
+const Exhibition = (() => {
+  const { svg, get, element, set, write, button, slider, clamp } = Display;
+  const defs = get("art-defs");
+  const rider = get("rider");
+  const scenery = Scenery.create(defs, get("scenery-behind"), get("scenery-front"));
+  const bike = Bike.create(defs);
+  const creature = Creature.create(defs);
+  const diagnostics = Diagnostics.create(defs, get("bones"), [51, 139], get("diag-panel"));
+  const initialControls = { pedal: .63, speed: .49, steer: 0, brake: 0 };
+  const controls = { ...initialControls };
+  const layers = { rig: true, targets: true, collision: false };
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let s = Drive.create({ moving: true });
+  let paused = reduced.matches, lab = false, auxiliary = false, mobile = false, slow = 1;
+  let scrubValue = null;
+  let geo, pose, fps = 0, simMs = 0, solveMs = 0, renderMs = 0, report = null;
+  let checking = false, dirty = true, savedEffort = controls.pedal;
+  let cameraYaw = -.20, cameraElev = .115, lastStamp = 0, accumulator = 0, timeToReadout = 0;
+  const stepSize = FixedClock.step;
+  const rad = Math.PI / 180;
+  const toDegrees = value => ((value / rad % 360) + 360) % 360;
+  const painterEntries = [];
+  let insertion = 0;
+  const painter = { add(node, depth) {
+    painterEntries.push({ node, depth, insertion: insertion++ });
+  } };
+  const controlsPanel = get("console");
+  const controlsPanelBg = element("rect", { rx: 3, fill: "url(#console-matte)", stroke: "#718780", "stroke-opacity": ".62" }, controlsPanel);
+  const consoleRule = element("path", { class: "fine-rule" }, controlsPanel);
+  const consoleNote = element("text", { class: "micro quiet", style: "font-size:9px;letter-spacing:1.3px" }, controlsPanel,
+    "SPACE PAUSE    ·    ↑ ↓ EFFORT    ·    ← → STEER    ·    B BRAKE    ·    V CAMERA");
+  const consoleBrand = element("text", { class: "micro quiet", "text-anchor": "end", style: "font-size:9px;letter-spacing:1.3px" }, controlsPanel,
+    "OCTOPUS ON WHEELS");
+  const sliderSpecs = [
+    { name: "EFFORT", key: "pedal", min: 0, max: 1, format: v => Math.round(v * 100) + "%" },
+    { name: "PACE LIMIT", key: "speed", min: 0, max: 1, format: v => Math.round(v * Drive.constants.maxSpeed * 3.6) + " KM/H" },
+    { name: "STEER", key: "steer", min: -1, max: 1, center: true, format: v => Math.abs(v) < .01 ? "CENTER" : (v < 0 ? "L " : "R ") + Math.round(Math.abs(v) * 100) + "%" },
+    { name: "BRAKE", key: "brake", min: 0, max: 1, format: v => Math.round(v * 100) + "%" }
+  ];
+  const primary = {};
+  for (const spec of sliderSpecs) primary[spec.key] = slider(controlsPanel, spec, value => updateControl(spec.key, value));
+  const playButton = button(controlsPanel, "PAUSE", 100, togglePause, { icon: "pause", id: "pause-button", height: 40 });
+  const coastButton = button(controlsPanel, "COAST", 100, coast, { icon: "coast", id: "coast-button", height: 40 });
+  const cameraButton = button(controlsPanel, "CAMERA", 111, toggleCamera, { icon: "camera", id: "camera-button", height: 40 });
+  const resetButton = button(controlsPanel, "RESET", 100, reset, { icon: "reset", id: "reset-button", height: 40 });
+  const actions = [playButton, coastButton, cameraButton, resetButton];
+
+  const viewParent = get("view-controls");
+  const artButton = button(viewParent, "EXHIBITION", 113, () => changeMode(false), { id: "art-button", height: 35 });
+  const labButton = button(viewParent, "MECHANICS", 116, () => changeMode(true), { id: "lab-button", height: 35 });
+  const labPanel = get("lab-controls");
+  const labBg = element("rect", { rx: 3, fill: "url(#console-matte)", stroke: "#718780", "stroke-opacity": ".62" }, labPanel);
+  const stepButton = button(labPanel, "STEP", 90, singleFrame, { icon: "step", id: "step-button" });
+  const labHeading = element("text", { class: "display paper", "font-size": 28, style: "letter-spacing:-.6px" }, labPanel, "Motion bench");
+  const timeCaption = element("text", { class: "micro quiet" }, labPanel, "TIME SCALE");
+  const layerCaption = element("text", { class: "micro quiet" }, labPanel, "INSPECTION LAYERS");
+  const labRule = element("path", { class: "fine-rule" }, labPanel);
+  const rates = [.1, .5, 1].map(value => button(labPanel, value + "×", 49, () => {
+    slow = value;
+    reflectButtons();
+  }, { id: "time-" + String(value).replace(".", "-") }));
+  const scrub = slider(labPanel, { name: "CRANK ANGLE", key: "crank", min: 0, max: 360, step: 1,
+    format: value => Math.round(value) + "°" }, seek);
+  const layerButtons = ["rig", "targets", "collision"].map((name, i) => button(labPanel, name.toUpperCase(), [57, 73, 86][i], () => {
+    layers[name] = !layers[name];
+    dirty = true;
+    reflectButtons();
+  }, { id: "layer-" + name }));
+  const verifyButton = button(labPanel, "RUN CHECKS", 125, verify, { icon: "check", id: "validation-button" });
+  const detailsButton = button(labPanel, "RESULTS", 91, () => openReport(), { id: "results-button" });
+  const verifyLabel = element("text", { class: "micro quiet", "aria-live": "polite" }, labPanel, "360° SWEEP + RIDE SCENARIOS");
+  const reportModal = element("g", { id: "check-results", role: "dialog", "aria-modal": "true", "aria-labelledby": "report-title", display: "none" }, svg);
+  const modalScrim = element("rect", { width: 1440, height: 2700, fill: "#081919", opacity: .89 }, reportModal);
+  const reportCard = element("rect", { rx: 4, fill: "#172a30", stroke: "#a29070" }, reportModal);
+  const reportTitle = element("text", { id: "report-title", class: "display paper", "font-size": 42, style: "letter-spacing:-1.8px" }, reportModal, "Constraint report");
+  const reportSummary = element("text", { class: "micro accent" }, reportModal);
+  const reportRows = element("g", {}, reportModal);
+  const closeButton = button(reportModal, "CLOSE", 84, closeReport, { id: "close-report" });
+  modalScrim.addEventListener("click", closeReport);
+  let reportOpen = false, reportScroll = 0;
+  reportModal.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeReport();
+    if (event.key === "Tab") { event.preventDefault(); closeButton.node.focus(); }
+  });
+  const diagnosticsPanel = get("diag-panel");
+  const ui = Object.fromEntries([
+    "ride-state", "art-speed", "art-cadence", "art-distance", "mobile-state", "mobile-speed",
+    "mobile-cadence", "mobile-distance", "view-caption"
+  ].map(id => [id, get(id)]));
+  function moveAt(node, x, y) {
+    set(node, { x, y });
+  }
+  function layout() {
+    mobile = window.innerWidth < 850;
+    svg.dataset.mobile = mobile;
+    const height = mobile ? (lab ? 2610 : 1210) : 900;
+    svg.setAttribute("viewBox", `0 0 ${mobile ? 720 : 1440} ${height}`);
+    get("page-matte").setAttribute("height", height);
+    const clip = mobile ? { x: 25, y: 206, width: 670, height: 494 } : { x: 37, y: 119, width: 1366, height: 617 };
+    set(get("scene-window-rect"), clip);
+    set(get("scene-outline"), clip);
+    get("scene-layout").setAttribute("transform", mobile ? "translate(-210 108) scale(.786)" : "");
+    const p = mobile ? [25, 825, 670, 325] : [37, 756, 1366, 101];
+    set(controlsPanelBg, { x: p[0], y: p[1], width: p[2], height: p[3] });
+    if (mobile) {
+      sliderSpecs.forEach(({key}, i) => primary[key].layout(50 + i % 2 * 332, 868 + Math.floor(i / 2) * 91, 270, true));
+      consoleRule.setAttribute("d", "M49 1022H671");
+      [50, 213, 373, 547].forEach((x, i) => actions[i].node.setAttribute("transform", `translate(${x} 1055) scale(1.08 1.52)`));
+      moveAt(consoleNote, 28, 1100);
+      consoleNote.style.display = "none";
+      moveAt(consoleBrand, 693, 1183);
+      artButton.move(460, 29);
+      labButton.move(579, 29);
+      set(labBg, { x: 25, y: 1220, width: 670, height: 276 });
+      moveAt(labHeading, 47, 1258);
+      timeCaption.style.display = layerCaption.style.display = "none";
+      labRule.setAttribute("d", "M49 1391H670");
+      stepButton.move(48, 1280);
+      rates.forEach((item, i) => item.move(155 + i * 57, 1280));
+      layerButtons.forEach((item, i) => item.move([374, 442, 529][i], 1280));
+      scrub.layout(49, 1350, 618, true);
+      verifyButton.move(49, 1423);
+      detailsButton.move(188, 1423);
+      moveAt(verifyLabel, 303, 1445);
+      if (diagnostics.setPosition) diagnostics.setPosition(46, 1522, 1.89);
+    } else {
+      sliderSpecs.forEach(({key}, i) => primary[key].layout(62 + i * 197, 787, 160, false));
+      consoleRule.setAttribute("d", "M842 773V840");
+      [867, 983, 1099, 1226].forEach((x, i) => actions[i].move(x, 785));
+      moveAt(consoleNote, 38, 880);
+      consoleNote.style.display = "";
+      moveAt(consoleBrand, 1402, 880);
+      artButton.move(1168, 39);
+      labButton.move(1287, 39);
+      set(labBg, { x: 1115, y: 139, width: 273, height: 418 });
+      moveAt(labHeading, 1136, 178);
+      timeCaption.style.display = layerCaption.style.display = "";
+      moveAt(timeCaption, 1137, 218);
+      moveAt(layerCaption, 1137, 406);
+      labRule.setAttribute("d", "M1137 192H1367M1137 381H1367M1137 469H1367");
+      stepButton.move(1137, 281);
+      rates.forEach((item, i) => item.move(1137 + i * 56, 229));
+      scrub.layout(1137, 344, 228, false);
+      layerButtons.forEach((item, i) => item.move([1137, 1201, 1281][i], 417));
+      verifyButton.move(1137, 486);
+      detailsButton.move(1274, 486);
+      moveAt(verifyLabel, 1137, 540);
+      if (diagnostics.setPosition) diagnostics.setPosition(51, 139, 1);
+    }
+    diagnosticsPanel.style.display = "";
+    if (reportOpen) drawReport();
+    dirty = true;
+  }
+  function reflectButtons() {
+    artButton.pressed(!lab);
+    labButton.pressed(lab);
+    cameraButton.pressed(auxiliary);
+    coastButton.pressed(controls.pedal === 0);
+    playButton.label(paused ? "PLAY" : "PAUSE", paused ? "play" : "pause");
+    rates.forEach((item, i) => item.pressed([.1, .5, 1][i] === slow));
+    layerButtons.forEach((item, i) => item.pressed(layers[["rig", "targets", "collision"][i]]));
+    verifyButton.disabled(checking);
+    detailsButton.node.style.display = report ? "" : "none";
+  }
+  function updateControl(key, value) {
+    controls[key] = value;
+    primary[key].reflect(value);
+    if (key === "pedal" && value > 0) savedEffort = value;
+    reflectButtons();
+    dirty = true;
+  }
+  function togglePause() {
+    paused = !paused;
+    accumulator = 0;
+    reflectButtons();
+    dirty = true;
+  }
+  function coast() { updateControl("pedal", controls.pedal > 0 ? 0 : savedEffort); }
+  function toggleCamera() { auxiliary = !auxiliary; reflectButtons(); dirty = true; }
+  function changeMode(next) {
+    if (reportOpen) closeReport();
+    lab = next;
+    svg.dataset.mode = lab ? "lab" : "art";
+    layout();
+    reflectButtons();
+    dirty = true;
+  }
+  function singleFrame() {
+    paused = true;
+    accumulator = 0;
+    tick(stepSize);
+    tick(stepSize);
+    reflectButtons();
+    dirty = true;
+  }
+  function seek(value) {
+    paused = true;
+    accumulator = 0;
+    scrubValue = value;
+    Drive.seek(s, value * rad);
+    reflectButtons();
+    dirty = true;
+  }
+  function reset() {
+    s = Drive.create({ moving: true });
+    scrubValue = null;
+    for (const [key, value] of Object.entries(initialControls)) updateControl(key, value);
+    slow = 1;
+    auxiliary = false;
+    paused = reduced.matches;
+    accumulator = 0;
+    reflectButtons();
+    dirty = true;
+  }
+  async function verify() {
+    if (checking) return;
+    checking = true;
+    write(verifyLabel, "MEASURING…");
+    reflectButtons();
+    dirty = true;
+    try {
+      report = await Diagnostics.validate();
+      write(verifyLabel, `${report.passed}/${report.total} CHECKS · ${report.samples} ANGLES`);
+      set(verifyLabel, { class: report.pass ? "micro paper" : "micro accent" });
+    } catch (error) {
+      write(verifyLabel, "CHECKS INTERRUPTED");
+      console.error(error);
+    } finally {
+      checking = false;
+      reflectButtons();
+      dirty = true;
+    }
+  }
+  function openReport() {
+    if (!report) return;
+    reportOpen = true;
+    reportScroll = window.scrollY;
+    reportModal.removeAttribute("display");
+    window.scrollTo(0, 0);
+    drawReport();
+    closeButton.node.focus({ preventScroll: true });
+  }
+  function closeReport() {
+    if (!reportOpen) return;
+    reportOpen = false;
+    reportModal.setAttribute("display", "none");
+    window.scrollTo(0, reportScroll);
+    detailsButton.node.focus({ preventScroll: true });
+  }
+  function drawReport() {
+    const x = mobile ? 25 : 77, y = mobile ? 29 : 98;
+    const width = mobile ? 670 : 1286;
+    const count = mobile ? report.total : Math.ceil(report.total / 2);
+    const rowHeight = mobile ? 40 : 31;
+    const top = mobile ? 146 : 115;
+    const columnWidth = (width - 52) / (mobile ? 1 : 2);
+    set(reportCard, { x, y, width, height: top + count * rowHeight + 15 });
+    moveAt(reportTitle, x + 27, y + 55);
+    moveAt(reportSummary, x + 30, y + 79);
+    write(reportSummary, `${report.passed}/${report.total} PASSED  ·  ${report.samples} ANGLES  ·  24 S RIDE REPLAY`);
+    closeButton.move(x + width - 110, y + 27);
+    reportRows.replaceChildren();
+    const format = value => {
+      if (Array.isArray(value)) return value.map(format).join(", ");
+      if (typeof value !== "number") return String(value);
+      if (value !== 0 && Math.abs(value) < .001) return value.toExponential(2);
+      return String(Number(value.toFixed(4)));
+    };
+    report.checks.forEach((check, index) => {
+      const sx = x + 25 + Math.floor(index / count) * columnWidth;
+      const sy = y + top + index % count * rowHeight;
+      const measured = format(check.observed);
+      const row = element("g", {}, reportRows);
+      element("title", {}, row, `${check.name} — observed ${measured}, tolerance ${format(check.limit)}`);
+      element("path", { d: `M${sx} ${sy + (mobile ? 17 : 10)}h${columnWidth - 12}`, class: "fine-rule" }, row);
+      element("text", { x: sx + 2, y: sy, class: "numeric", fill: check.pass ? "#aad3af" : "#ff987b",
+        "font-size": mobile ? 14 : 11 }, row, check.pass ? "PASS" : "FAIL");
+      element("text", { x: sx + (mobile ? 66 : 53), y: sy, class: "paper",
+        "font-size": mobile ? 15 : 12 }, row, check.name);
+      element("text", { x: sx + columnWidth - 15, y: sy, "text-anchor": "end", class: "numeric quiet",
+        "font-size": mobile ? 13 : 10 }, row, measured.length > 21 ? measured.slice(0, 20) + "…" : measured);
+    });
+  }
+  function tick(dt) {
+    scrubValue = null;
+    Drive.step(s, controls, dt);
+  }
+
+  function makeProjection() {
+    const cYaw = Math.cos(cameraYaw), sYaw = Math.sin(cameraYaw);
+    const cElev = Math.cos(cameraElev), sElev = Math.sin(cameraElev);
+    const cp = Math.cos(s.pitch || 0), sp = Math.sin(s.pitch || 0);
+    const cr = Math.cos(s.roll || 0), sr = Math.sin(s.roll || 0);
+    const height = s.terrain || 0;
+    const cameraX = 732, cameraY = 682, zoom = 313;
+    function camera(x, y, z) {
+      const across = x * cYaw + z * sYaw;
+      const near = -x * sYaw + z * cYaw;
+      const depth = near * cElev + y * sElev;
+      const scale = zoom * 5.8 / (5.8 - depth);
+      return { x: cameraX + across * scale, y: cameraY - (y * cElev - near * sElev) * scale, d: depth, s: scale };
+    }
+    function project(point) {
+      const [x, y, z] = point;
+      const pitchedX = x * cp - y * sp;
+      const pitchedY = x * sp + y * cp;
+      return camera(pitchedX, pitchedY * cr - z * sr + height, pitchedY * sr + z * cr);
+    }
+    project.road = point => camera(point[0], point[1] + height, point[2]);
+    return project;
+  }
+  function placeScene() {
+    const live = new Set(painterEntries.map(entry => entry.node));
+    for (const node of Array.from(rider.children)) {
+      if (!live.has(node)) node.remove();
+    }
+    painterEntries.sort((a, b) => a.depth - b.depth || a.insertion - b.insertion);
+    let next = null;
+    for (let i = painterEntries.length - 1; i >= 0; i--) {
+      const node = painterEntries[i].node;
+      if (node.parentNode !== rider || node.nextSibling !== next) rider.insertBefore(node, next);
+      next = node;
+    }
+    painterEntries.length = 0;
+    insertion = 0;
+  }
+  function refreshReadout() {
+    let status = "DRIVING";
+    if (paused) status = "PAUSED";
+    else if (s.speed < .05) status = "STATIONARY";
+    else if (s.brake > .12) status = "BRAKING";
+    else if (!s.driveEngaged) status = "FREEWHEEL";
+    else if ((s.accel || 0) > .35) status = "ACCELERATING";
+    const speed = (s.speed * 3.6).toFixed(1);
+    const cadence = Math.round(s.cadence) + " RPM";
+    const distance = s.distance >= 1000 ? (s.distance / 1000).toFixed(2) + " KM" : Math.floor(s.distance) + " M";
+    write(ui["ride-state"], status);
+    write(ui["art-speed"], speed);
+    write(ui["art-cadence"], cadence);
+    write(ui["art-distance"], distance);
+    write(ui["mobile-state"], status);
+    write(ui["mobile-speed"], speed + " KM/H");
+    write(ui["mobile-cadence"], cadence);
+    write(ui["mobile-distance"], distance);
+    write(ui["view-caption"], auxiliary ? "CONTACT VIEW" : "COAST VIEW");
+    if (lab) scrub.reflect(paused && scrubValue !== null ? scrubValue : toDegrees(s.crank));
+  }
+  function draw() {
+    const project = makeProjection();
+    const start = performance.now();
+    geo = Drive.geometry(s);
+    pose = Arms.solve(s, geo);
+    solveMs = performance.now() - start;
+    scenery.draw(s, project, geo);
+    bike.draw(painter, project, s, geo);
+    creature.draw(painter, project, s, pose);
+    placeScene();
+    if (lab) diagnostics.draw({ state: s, geo, pose, project, fps, solveMs, simMs, validation: checking ? "running" : report, layers });
+    renderMs = performance.now() - start;
+    refreshReadout();
+  }
+  function frame(stamp) {
+    const rawDelta = lastStamp ? (stamp - lastStamp) / 1000 : 0;
+    lastStamp = stamp;
+    const elapsed = Math.min(rawDelta, FixedClock.maxFrame);
+    if (rawDelta > 0 && rawDelta < 1) fps += ((1 / rawDelta) - fps) * .08;
+    const start = performance.now();
+    if (!paused) {
+      accumulator = FixedClock.advance(accumulator, rawDelta, slow, tick);
+    }
+    simMs = performance.now() - start;
+    const nextYaw = auxiliary ? .66 : -.20;
+    const nextElev = auxiliary ? .30 : .115;
+    const ease = 1 - Math.exp(-elapsed * 8);
+    const turningCamera = Math.abs(nextYaw - cameraYaw) > .0003;
+    if (turningCamera) {
+      cameraYaw += (nextYaw - cameraYaw) * ease;
+      cameraElev += (nextElev - cameraElev) * ease;
+    } else {
+      cameraYaw = nextYaw;
+      cameraElev = nextElev;
+    }
+    timeToReadout += elapsed;
+    if (!paused || dirty || turningCamera || (lab && timeToReadout > .2)) {
+      dirty = false;
+      timeToReadout = 0;
+      draw();
+    }
+    requestAnimationFrame(frame);
+  }
+  let keyboardSteer = null, keyboardBrake = null;
+  window.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || reportOpen) return;
+    const key = event.key.toLowerCase();
+    const handled = [" ", "arrowup", "arrowdown", "arrowleft", "arrowright", "b", "v", "d", "r", "."];
+    if (!handled.includes(key)) return;
+    event.preventDefault();
+    if (key === " " && !event.repeat) togglePause();
+    if (key === "v" && !event.repeat) toggleCamera();
+    if (key === "d" && !event.repeat) changeMode(!lab);
+    if (key === "r" && !event.repeat) reset();
+    if (key === "." && lab) singleFrame();
+    if (key === "arrowup" || key === "arrowdown") updateControl("pedal", clamp(controls.pedal + (key === "arrowup" ? .06 : -.06), 0, 1));
+    if (key === "arrowleft" || key === "arrowright") {
+      if (keyboardSteer === null) keyboardSteer = controls.steer;
+      updateControl("steer", key === "arrowleft" ? -.85 : .85);
+    }
+    if (key === "b") {
+      if (keyboardBrake === null) keyboardBrake = controls.brake;
+      updateControl("brake", 1);
+    }
+  });
+  function releaseKeys() {
+    if (keyboardSteer !== null) updateControl("steer", keyboardSteer);
+    if (keyboardBrake !== null) updateControl("brake", keyboardBrake);
+    keyboardSteer = keyboardBrake = null;
+  }
+  window.addEventListener("keyup", event => {
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && keyboardSteer !== null) {
+      updateControl("steer", keyboardSteer);
+      keyboardSteer = null;
+    }
+    if (event.key.toLowerCase() === "b" && keyboardBrake !== null) {
+      updateControl("brake", keyboardBrake);
+      keyboardBrake = null;
+    }
+  });
+  window.addEventListener("blur", releaseKeys);
+  window.addEventListener("resize", layout);
+  document.addEventListener("visibilitychange", () => {
+    lastStamp = 0;
+    accumulator = 0;
+    if (document.hidden) releaseKeys();
+  });
+  for (const [key, value] of Object.entries(initialControls)) primary[key].reflect(value);
+  layout();
+  reflectButtons();
+  draw();
+  requestAnimationFrame(frame);
+  return {
+    get state() { return { ...s }; },
+    get timings() { return { fps, solveMs, simMs, renderMs }; },
+    get inspection() { return { pose, geo, paused, slow, lab, auxiliary, controls: { ...controls }, report }; },
+    validate: Diagnostics.validate
+  };
+})();
+
+</script>
+</body>
+</html>
