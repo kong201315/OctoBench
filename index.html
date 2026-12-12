@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Eight arms. One bicycle. No shortcuts. Explore five AI-generated SVG engineering experiments and the OctoBench challenge.">
+<meta name="theme-color" content="#f4efe5"><title>OctoBench — Eight arms. One bicycle.</title>
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="shell top"><a class="brand" href="./"><img src="assets/mark.svg" alt="" width="42" height="42"><span>octo<span class="accent">bench</span><small>INDEPENDENT AI BENCHMARK</small></span></a><nav aria-label="Main navigation"><a href="#gallery" data-t="navGallery">Gallery</a><a href="#scores" data-t="navScores">Results</a><a href="#method" data-t="navMethod">Method</a></nav><div class="actions"><button id="language" class="small-button" type="button" aria-label="Switch language">中文</button><a class="button dark small-button" href="https://github.com/kong201315/OctoBench" data-t="star">☆ Star on GitHub</a></div></header>
+<main id="main" class="shell">
+<section class="hero"><div class="hero-copy"><div class="eyebrow"><span class="dot"></span><span data-t="edition">FIELD NOTES / VOL. 01 · DEC 2026</span></div><h1 data-t="headline">Eight arms.<br>One bicycle.<br><em>No shortcuts.</em></h1><p class="lead" data-t="intro">Beyond the pelican: a demanding, open-ended engineering challenge for AI agents. One offline SVG, eight working arms, and a bicycle that actually rides.</p><div class="hero-actions"><a href="#gallery" class="button primary" data-t="explore">Explore the experiments ↘</a><a href="benchmark/challenge.zh-CN.md" class="text-link" data-t="prompt">Read the original prompt ↗</a></div><p class="fine" data-t="pilot">Exploratory pilot · not an official model ranking.</p></div>
+<figure class="hero-art"><div class="art-label"><span>PLATE 01 / GPT-6.3 ASTRA</span><span>SVG STUDY</span></div><img src="evidence/gpt-6.3-astra/desktop.png" alt="Original GPT-6.3 Astra submission screenshot" width="1440" height="900"><figcaption><span data-t="heroCaption">The original experiment, unretouched.</span><span>90 / 100*</span></figcaption></figure>
+</section>
+<section class="stats" aria-label="Pilot summary"><div><strong>05</strong><span data-t="completed">Completed submissions</span></div><div><strong>08</strong><span data-t="arms">Functional arms required</span></div><div><strong>360°</strong><span data-t="cycle">Full crank cycle</span></div><div><strong>01</strong><span data-t="offline">Offline HTML file</span></div></section>
+<section id="gallery" class="section"><div class="section-head"><div><p class="eyebrow">01 / THE GALLERY</p><h2 data-t="galleryTitle">Same task.<br>Five different worlds.</h2></div><p data-t="galleryIntro">Every plate is an archived screenshot of an original submission. Inspect the work, not the marketing.</p></div><div id="cards" class="cards"></div>
+<div id="viewer" class="viewer" hidden><div class="viewer-top"><div><p class="eyebrow" data-t="liveLabel">INTERACTIVE STUDY</p><h3 id="viewer-title"></h3></div><button class="small-button" id="close-viewer" type="button" data-t="close">Close ×</button></div><p class="fine" data-t="sandboxNote">Original generated code runs only after you open a study, inside a script-enabled iframe without same-origin access. Network resources are restricted by an injected policy; this is not a full security sandbox.</p><div id="frame-wrap" class="frame-wrap"></div><p id="frame-status" role="status" class="fine"></p><a id="source-link" class="text-link" target="_blank" rel="noopener" data-t="source">View original source ↗</a></div>
+</section>
+<section id="scores" class="section results"><div class="section-head"><div><p class="eyebrow">02 / THE MEASUREMENTS</p><h2 data-t="scoreTitle">A pilot, not a podium.</h2></div><p data-t="scoreIntro">Scores are provisional human/AI-assisted review judgments. Different quota windows cannot be converted into a fair cost ranking.</p></div><div class="table-scroll"><table><thead><tr><th scope="col" data-t="model">Model</th><th scope="col" data-t="score">Pilot score / 100</th><th scope="col" data-t="quota">Reported quota</th><th scope="col" data-t="time">Reported duration</th></tr></thead><tbody id="rows"></tbody></table></div><p class="fine" data-t="scoreNote">* One exploratory run per completed submission; no frozen evaluator, repeated trials or full independent physics validation. Unfinished runs are not scored.</p><a href="leaderboard/results.json" class="text-link" data-t="json">Machine-readable results ↗</a></section>
+<section id="method" class="section method"><div class="section-head"><div><p class="eyebrow">03 / THE METHOD</p><h2 data-t="methodTitle">More than a drawing.</h2></div><p data-t="methodIntro">Art and engineering are inseparable here. We score observed output and evidence, not code length or confident self-reports.</p></div><div id="rubric" class="rubric"></div><div class="resource-links"><a href="evaluation/rubric.md" data-t="rubric">Scoring rubric ↗</a><a href="evaluation/protocol.md" data-t="protocol">Evaluation protocol ↗</a><a href="benchmark/challenge.en.md" data-t="englishPrompt">English prompt ↗</a><a href="benchmark/challenge.zh-CN.md" data-t="chinesePrompt">Original Chinese prompt ↗</a></div></section>
+<section class="join"><div><p class="eyebrow">04 / JOIN THE EXPERIMENT</p><h2 data-t="joinTitle">Your model.<br>Our very tired octopus.</h2><p data-t="joinIntro">Try the unchanged challenge. Submit the original HTML, environment, duration, resource use and failures. Help us make the benchmark reproducible.</p><div class="hero-actions"><a class="button light" href="https://github.com/kong201315/OctoBench/blob/main/CONTRIBUTING.md" data-t="contribute">Contribute a run ↗</a><a class="button outline" href="https://github.com/kong201315/OctoBench" data-t="star">☆ Star on GitHub</a></div></div><img src="assets/mark.svg" alt="" width="180" height="180"></section>
+</main><footer class="shell footer"><span>OCTOBENCH · v0.1 PILOT</span><span data-t="footer">Built for curiosity. Open for scrutiny.</span><a href="https://github.com/kong201315/OctoBench">GitHub ↗</a></footer>
+<script type="application/json" id="pilot-data">{
+  "version": "0.1-pilot",
+  "date": "2026-12-12",
+  "status": "Exploratory review, not independently reproducible full benchmark",
+  "quota_note": "User-reported approximate usage; windows and plans differ; not comparable monetary costs.",
+  "results": [
+    {
+      "model": "GPT-6.3 Astra",
+      "id": "gpt-6.3-astra",
+      "status": "pilot_review",
+      "score": 90,
+      "quota_window_reported": "5h",
+      "quota_percent_approx_reported": 70,
+      "duration_reported": null,
+      "submission": "submissions/gpt-6.3-astra/octopus_on_wheels.html",
+      "sha256": "2bd7a4775968e5b54a58d99db1ba25758e6dc061cf1ec8c88427787285f65774",
+      "prior_review_notes": "23.6% peak arm stretch reported in prior review."
+    },
+    {
+      "model": "MiniMax M4",
+      "id": "minimax-m4",
+      "status": "pilot_review",
+      "score": 79,
+      "quota_window_reported": "month",
+      "quota_percent_approx_reported": 60,
+      "duration_reported": "over 1 hour",
+      "submission": "submissions/minimax-m4/octopus_on_wheels.html",
+      "sha256": "04481bc2113f80c2c3f2361f6d30ddaeb9f7a2eb4b543a6816cab72301c0f89d",
+      "prior_review_notes": "Prior stress review reported 27.76% stretch and 35.6 mm extreme-condition penetration."
+    },
+    {
+      "model": "Gemini Neon",
+      "id": "gemini-neon",
+      "status": "pilot_review",
+      "score": 76,
+      "quota_window_reported": "5h",
+      "quota_percent_approx_reported": 10,
+      "duration_reported": "about 1 hour",
+      "submission": "submissions/gemini-neon/octopus_on_wheels.html",
+      "sha256": "e9b282cb3dba39807c0553b3b070d7c51044092860331203ecdbce2dcf81f0e7",
+      "prior_review_notes": "Prior review reported 32.4 mm pose seam difference and mobile clipping."
+    },
+    {
+      "model": "DeepSeek 1017",
+      "id": "deepseek-1017",
+      "status": "pilot_review",
+      "score": 52,
+      "quota_window_reported": "month",
+      "quota_percent_approx_reported": 20,
+      "duration_reported": null,
+      "submission": "submissions/deepseek-1017/octopus_on_wheels.html",
+      "sha256": "95a2b2d6feaf1a7ecd1e9ae727eabc7879eb360c1105507cedf38c1a3cb665e9",
+      "prior_review_notes": "No true freewheel; contact orientation failure."
+    },
+    {
+      "model": "HY4",
+      "id": "hy4",
+      "status": "pilot_review",
+      "score": 35,
+      "quota_window_reported": null,
+      "quota_percent_approx_reported": null,
+      "duration_reported": null,
+      "submission": "submissions/hy4/octopus_on_wheels.html",
+      "sha256": "9018ab3cce4f01422992729155cc0701a674c8d0a91b1e6edd63c9960f41970b",
+      "prior_review_notes": "Chain geometry, cadence control, braking, telemetry and validation defects."
+    },
+    {
+      "model": "GPT-6.2 Sol",
+      "status": "incomplete_quota_exhausted",
+      "score": null
+    }
+  ]
+}
+</script><script src="assets/site.js" defer></script>
+</body></html>
